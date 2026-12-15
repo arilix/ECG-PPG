@@ -53,6 +53,9 @@ object DummyData {
         "ecg_mitdb_100.txt" -> "MIT-BIH 100 (ritme normal)"
         "ecg_mitdb_119.txt" -> "MIT-BIH 119 (ada PVC)"
         "ecg_mitdb_208.txt" -> "MIT-BIH 208 (PVC/couplet)"
+        "ecg_ptt_s1_sit.txt", "ppg_ptt_s1_sit.txt" -> "PTT s1 duduk"
+        "ecg_ptt_s1_walk.txt", "ppg_ptt_s1_walk.txt" -> "PTT s1 jalan di tempat (gerak)"
+        "ecg_ptt_s1_run.txt", "ppg_ptt_s1_run.txt" -> "PTT s1 lari (gerak berat)"
         else -> file.removeSuffix(".txt").replace('_', ' ').let {
             if (it.startsWith("ppg bidmc")) "BIDMC " + it.substringAfterLast(' ') else it
         }

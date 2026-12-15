@@ -18,10 +18,12 @@ import com.example.myapplication.MainActivity
 import com.example.myapplication.MonitorEngine
 import com.example.myapplication.MonitorEngine.State
 import com.example.myapplication.R
+import com.example.myapplication.data.BlePermissions
 import com.example.myapplication.data.ScannedDevice
+import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.button.MaterialButton
 
-/** Tab Perangkat: cari perangkat BLE (simulasi), lihat kekuatan sinyal, pilih untuk menyambung. */
+/** Tab Perangkat: cari perangkat BLE (simulasi atau nyata, sesuai Pengaturan), lihat kekuatan sinyal, pilih untuk menyambung. */
 class DevicesFragment : Fragment(), MonitorEngine.Listener {
     private lateinit var engine: MonitorEngine
     private lateinit var adapter: Adapter
@@ -36,6 +38,19 @@ class DevicesFragment : Fragment(), MonitorEngine.Listener {
     private lateinit var empty: View
     private lateinit var tvEmptyTitle: TextView
     private lateinit var tvEmptySub: TextView
+
+    private var pendingAction: (() -> Unit)? = null
+    private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val act = pendingAction; pendingAction = null
+        if (res.values.all { it }) act?.invoke()
+        else Toast.makeText(requireContext(), "Izin Bluetooth diperlukan untuk mencari dan menyambung ke ESP32.", Toast.LENGTH_LONG).show()
+    }
+
+    /** Jalankan [action] setelah izin BLE (hanya bila mode BLE nyata) tersedia. */
+    private fun withBlePermission(action: () -> Unit) {
+        if (!engine.prefs.useBle || BlePermissions.granted(requireContext())) action()
+        else { pendingAction = action; permLauncher.launch(BlePermissions.required()) }
+    }
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View =
         i.inflate(R.layout.fragment_devices, c, false)
@@ -53,12 +68,12 @@ class DevicesFragment : Fragment(), MonitorEngine.Listener {
         adapter = Adapter { d ->
             if (engine.state != State.DISCONNECTED) {
                 Toast.makeText(requireContext(), "Putuskan koneksi saat ini dulu.", Toast.LENGTH_SHORT).show()
-            } else engine.connect(d)
+            } else withBlePermission { engine.connect(d) }
         }
         v.findViewById<RecyclerView>(R.id.rvDevices).apply {
             layoutManager = LinearLayoutManager(requireContext()); adapter = this@DevicesFragment.adapter; itemAnimator = null
         }
-        btnScan.setOnClickListener { if (engine.scanning) engine.stopScan() else engine.startScan() }
+        btnScan.setOnClickListener { if (engine.scanning) engine.stopScan() else withBlePermission { engine.startScan() } }
         btnDisconnect.setOnClickListener { engine.disconnect() }
     }
 
@@ -66,7 +81,7 @@ class DevicesFragment : Fragment(), MonitorEngine.Listener {
         super.onStart()
         engine.addListener(this)
         // Masuk tab ini dalam keadaan terputus dan belum pernah memindai -> langsung cari.
-        if (engine.state == State.DISCONNECTED && engine.devices.isEmpty()) engine.startScan()
+        if (engine.state == State.DISCONNECTED && engine.devices.isEmpty()) withBlePermission { engine.startScan() }
         render()
     }
 
@@ -86,7 +101,8 @@ class DevicesFragment : Fragment(), MonitorEngine.Listener {
         btnScan.text = if (engine.scanning) "Hentikan Pencarian" else "Cari Perangkat"
         btnScan.setIconResource(if (engine.scanning) R.drawable.ic_stop else R.drawable.ic_search)
         tvHint.text = if (st != State.DISCONNECTED) "Putuskan koneksi untuk mencari perangkat lain."
-        else "Data perangkat masih simulasi (dummy). Pencarian BLE nyata menyusul."
+        else if (engine.prefs.useBle) "Mode BLE nyata: pastikan Bluetooth menyala dan ESP32 sedang mengiklankan."
+        else "Data perangkat masih simulasi (dummy). Aktifkan BLE nyata di Pengaturan."
 
         val sorted = engine.devices.sortedWith(compareByDescending<ScannedDevice> { it.compatible }.thenByDescending { it.rssi })
         adapter.submit(sorted, engine.prefs.lastDeviceAddress, if (st == State.CONNECTING) cur?.address else null)

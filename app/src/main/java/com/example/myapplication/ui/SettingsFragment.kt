@@ -106,6 +106,12 @@ class SettingsFragment : Fragment() {
             if (mode != prefs.themeMode) { prefs.themeMode = mode; AppCompatDelegate.setDefaultNightMode(mode) }   // Activity dibuat ulang otomatis
         }
 
+        v.findViewById<MaterialSwitch>(R.id.swBle).apply {
+            isChecked = prefs.useBle
+            setOnCheckedChangeListener { _, on ->
+                if (on != prefs.useBle) { prefs.useBle = on; engine.onSourceModeChanged() }
+            }
+        }
         v.findViewById<MaterialSwitch>(R.id.swDrops).apply {
             isChecked = prefs.simulateDrops
             setOnCheckedChangeListener { _, on -> prefs.simulateDrops = on; engine.refreshSourceFlags() }
