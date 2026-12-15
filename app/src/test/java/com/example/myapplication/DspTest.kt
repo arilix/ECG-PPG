@@ -1,7 +1,6 @@
 package com.example.myapplication
 
 import com.example.myapplication.data.Config
-import com.example.myapplication.data.DummyData
 import com.example.myapplication.dsp.PpgPeakDetector
 import com.example.myapplication.dsp.RPeakDetector
 import com.example.myapplication.dsp.RateTracker
@@ -12,7 +11,17 @@ import org.junit.Test
 import java.io.File
 
 class DspTest {
-    private val dir = File("src/main/assets/dummy")
+    private val dir = File("src/test/resources/dummy")
+
+    /** Pembaca berkas uji (data publik PhysioNet); hanya untuk uji unit, tidak ada di aplikasi. */
+    private object DummyData {
+        fun parseEcg(input: java.io.InputStream): IntArray =
+            input.bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.map { it.trim().toInt() }.toList().toIntArray() }
+        fun parsePpg(input: java.io.InputStream): Pair<IntArray, IntArray> {
+            val rows = input.bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.map { it.split(',') }.toList() }
+            return rows.map { it[0].trim().toInt() }.toIntArray() to rows.map { it[1].trim().toInt() }.toIntArray()
+        }
+    }
 
     /** Rata-rata BPM (setelah 10 detik pertama) sepanjang rekaman. */
     private fun ecgMeanBpm(name: String): Double {

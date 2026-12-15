@@ -8,12 +8,9 @@ import com.example.myapplication.data.BleSignalSource
 import com.example.myapplication.data.Config
 import com.example.myapplication.data.LinkEvents
 import com.example.myapplication.data.DeviceScanner
-import com.example.myapplication.data.DummyData
-import com.example.myapplication.data.DummyDeviceScanner
 import com.example.myapplication.data.ScannedDevice
 import com.example.myapplication.data.StorageExporter
 import android.net.Uri
-import com.example.myapplication.data.DummySignalSource
 import com.example.myapplication.data.Prefs
 import com.example.myapplication.data.Series
 import com.example.myapplication.data.SessionInfo
@@ -100,7 +97,7 @@ class MonitorEngine(private val app: Application) : SignalListener {
             }
             override fun onFinished() { scanning = false; scanner = null; notifyUpdate() }
         }
-        scanner = if (prefs.useBle) BleDeviceScanner(app, cb) { recordError = it; notifyUpdate() } else DummyDeviceScanner(cb)
+        scanner = BleDeviceScanner(app, cb) { recordError = it; notifyUpdate() }
         scanner?.start()
         notifyUpdate()
     }
@@ -117,27 +114,7 @@ class MonitorEngine(private val app: Application) : SignalListener {
         stopScan()
         device = target
         state = State.CONNECTING; notifyUpdate()
-        if (prefs.useBle) { connectBle(target); return }
-        main.postDelayed({
-            if (state != State.CONNECTING) return@postDelayed
-            if (!target.compatible) {       // meniru GATT: layanan ECG/PPG tidak ditemukan
-                state = State.DISCONNECTED; device = null
-                recordError = "${target.displayName} tidak memiliki layanan ECG/PPG yang dikenali."
-                notifyUpdate(); return@postDelayed
-            }
-            try {
-                val src = createSource()
-                clearBuffers()
-                source = src; sourceLabel = src.name
-                state = State.CONNECTED
-                prefs.lastDeviceAddress = target.address
-                src.start(this)
-            } catch (e: Exception) {
-                state = State.DISCONNECTED; device = null
-                recordError = "Gagal memuat data dummy: ${e.message}"
-            }
-            notifyUpdate()
-        }, 1500)   // meniru waktu connect + discover service BLE
+        connectBle(target)
     }
 
     /** Sambung ke ESP32 sungguhan; [State.CONNECTED] baru setelah GATT siap dan notifikasi aktif. */
@@ -170,14 +147,6 @@ class MonitorEngine(private val app: Application) : SignalListener {
         main.postDelayed({ if (state == State.CONNECTING) events.onLinkDown("Waktu menyambung habis (15 dtk). Pastikan ESP32 menyala dan dekat.") }, 15_000)
     }
 
-    /** Dipanggil saat sumber data (dummy/BLE) diganti di Pengaturan. */
-    fun onSourceModeChanged() {
-        stopScan()
-        if (state != State.DISCONNECTED) disconnect()
-        devices.clear()
-        notifyUpdate()
-    }
-
     fun disconnect() {
         main.removeCallbacksAndMessages(null)
         stopRecording(partial = true)
@@ -187,22 +156,6 @@ class MonitorEngine(private val app: Application) : SignalListener {
         leadOff = false; fingerPresent = false
         notifyUpdate()
     }
-
-    private fun createSource(): DummySignalSource {
-        val ecg = DummyData.openAsset(app, prefs.ecgRecord).use { DummyData.parseEcg(it) }
-        val (ir, red) = DummyData.openAsset(app, prefs.ppgRecord).use { DummyData.parsePpg(it) }
-        return DummySignalSource(
-            ecg, ir, red, "simulasi: ${DummyData.label(prefs.ecgRecord)} + ${DummyData.label(prefs.ppgRecord)}",
-        ).also { applyFlags(it) }
-    }
-
-    private fun applyFlags(s: DummySignalSource) {
-        s.simulateDrops = prefs.simulateDrops
-        s.simulateLeadOff = prefs.simulateLeadOff
-    }
-
-    /** Dipanggil dari Pengaturan: berlaku langsung pada sumber yang sedang berjalan. */
-    fun refreshSourceFlags() { (source as? DummySignalSource)?.let { applyFlags(it) } }
 
     private fun clearBuffers() {
         ecgSeries.clear(); irSeries.clear(); redSeries.clear()

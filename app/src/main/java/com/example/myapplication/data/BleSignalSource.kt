@@ -22,7 +22,7 @@ interface LinkEvents {
 
 /**
  * Sumber data dari ESP32 lewat BLE (protokol di [BleProtocol]). Memanggil [SignalListener] di main thread,
- * sama seperti [DummySignalSource]. Butuh izin BLUETOOTH_CONNECT (Android 12+) yang diminta sebelum menyambung.
+ * Butuh izin BLUETOOTH_CONNECT (Android 12+) yang diminta sebelum menyambung.
  */
 @SuppressLint("MissingPermission")
 class BleSignalSource(

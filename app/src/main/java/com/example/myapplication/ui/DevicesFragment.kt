@@ -23,7 +23,7 @@ import com.example.myapplication.data.ScannedDevice
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.button.MaterialButton
 
-/** Tab Perangkat: cari perangkat BLE (simulasi atau nyata, sesuai Pengaturan), lihat kekuatan sinyal, pilih untuk menyambung. */
+/** Tab Perangkat: cari perangkat BLE, lihat kekuatan sinyal, lihat kekuatan sinyal, pilih untuk menyambung. */
 class DevicesFragment : Fragment(), MonitorEngine.Listener {
     private lateinit var engine: MonitorEngine
     private lateinit var adapter: Adapter
@@ -46,9 +46,9 @@ class DevicesFragment : Fragment(), MonitorEngine.Listener {
         else Toast.makeText(requireContext(), "Izin Bluetooth diperlukan untuk mencari dan menyambung ke ESP32.", Toast.LENGTH_LONG).show()
     }
 
-    /** Jalankan [action] setelah izin BLE (hanya bila mode BLE nyata) tersedia. */
+    /** Jalankan [action] setelah izin BLE tersedia. */
     private fun withBlePermission(action: () -> Unit) {
-        if (!engine.prefs.useBle || BlePermissions.granted(requireContext())) action()
+        if (BlePermissions.granted(requireContext())) action()
         else { pendingAction = action; permLauncher.launch(BlePermissions.required()) }
     }
 
@@ -101,8 +101,7 @@ class DevicesFragment : Fragment(), MonitorEngine.Listener {
         btnScan.text = if (engine.scanning) "Hentikan Pencarian" else "Cari Perangkat"
         btnScan.setIconResource(if (engine.scanning) R.drawable.ic_stop else R.drawable.ic_search)
         tvHint.text = if (st != State.DISCONNECTED) "Putuskan koneksi untuk mencari perangkat lain."
-        else if (engine.prefs.useBle) "Mode BLE nyata: pastikan Bluetooth menyala dan ESP32 sedang mengiklankan."
-        else "Data perangkat masih simulasi (dummy). Aktifkan BLE nyata di Pengaturan."
+        else "Pastikan Bluetooth menyala dan ESP32 sedang mengiklankan."
 
         val sorted = engine.devices.sortedWith(compareByDescending<ScannedDevice> { it.compatible }.thenByDescending { it.rssi })
         adapter.submit(sorted, engine.prefs.lastDeviceAddress, if (st == State.CONNECTING) cur?.address else null)

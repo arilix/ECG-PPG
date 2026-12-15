@@ -59,7 +59,7 @@ class MainActivity : AppCompatActivity(), MonitorEngine.Listener {
         })
     }
 
-    /** Membuka drawer samping = Pengaturan (akun Google, lokasi penyimpanan, data dummy, tampilan). */
+    /** Membuka drawer samping = Pengaturan (akun Google, lokasi penyimpanan, tampilan). */
     fun openDrawer() { drawer.openDrawer(GravityCompat.START) }
 
     /** Berpindah ke tab Perangkat (pencarian BLE). */
