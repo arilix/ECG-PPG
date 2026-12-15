@@ -6,7 +6,7 @@ Purwarupa sistem pemantauan **EKG satu kanal (AD8232)** dan **PPG dua kanal (MAX
 
 ## Status
 
-Perangkat keras belum dirakit, sehingga aplikasi dikembangkan dan diuji lebih dulu dengan **data dummy** dari dataset publik (MIT-BIH untuk ECG, BIDMC untuk PPG) melalui antarmuka sumber data yang kelak diganti sumber BLE.
+Aplikasi Android kini **hanya menerima data dari ESP32 lewat BLE** (tanpa data dummy). Perangkat keras sensor belum dirakit, sehingga pengujian memakai sketch data dummy di `firmware/`. Riwayat pengembangan awal memakai **data dummy** dari dataset publik (MIT-BIH untuk ECG, BIDMC untuk PPG) melalui antarmuka sumber data yang kelak diganti sumber BLE.
 
 | Bagian | Status |
 |---|---|

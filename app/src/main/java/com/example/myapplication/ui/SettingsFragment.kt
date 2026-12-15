@@ -21,7 +21,6 @@ import com.example.myapplication.App
 import com.example.myapplication.MonitorEngine
 import com.example.myapplication.R
 import com.example.myapplication.data.DummyAccounts
-import com.example.myapplication.data.DummyData
 import com.example.myapplication.data.StorageExporter
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -66,7 +65,7 @@ class SettingsFragment : Fragment() {
         btnReset.setOnClickListener { prefs.exportTreeUri = null; renderAccountAndStorage() }
         renderAccountAndStorage()
 
-        // ---- data dummy & tampilan ----
+        // ---- tampilan ----
         fun bindSpinner(sp: Spinner, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
             sp.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, labels)
             sp.setSelection(selected.coerceAtLeast(0))
@@ -82,10 +81,6 @@ class SettingsFragment : Fragment() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
         }
-        val ecg = DummyData.ecgRecords(ctx)
-        bindSpinner(v.findViewById(R.id.spEcg), ecg.map { DummyData.label(it) }, ecg.indexOf(prefs.ecgRecord)) { prefs.ecgRecord = ecg[it] }
-        val ppg = DummyData.ppgRecords(ctx)
-        bindSpinner(v.findViewById(R.id.spPpg), ppg.map { DummyData.label(it) }, ppg.indexOf(prefs.ppgRecord)) { prefs.ppgRecord = ppg[it] }
         val windows = listOf(5, 10, 20)
         bindSpinner(v.findViewById(R.id.spWindow), windows.map { "$it detik" }, windows.indexOf(prefs.windowSec)) { prefs.windowSec = windows[it] }
 
@@ -106,22 +101,6 @@ class SettingsFragment : Fragment() {
             if (mode != prefs.themeMode) { prefs.themeMode = mode; AppCompatDelegate.setDefaultNightMode(mode) }   // Activity dibuat ulang otomatis
         }
 
-        v.findViewById<MaterialSwitch>(R.id.swBle).apply {
-            isChecked = prefs.useBle
-            setOnCheckedChangeListener { _, on ->
-                if (on != prefs.useBle) { prefs.useBle = on; engine.onSourceModeChanged() }
-            }
-        }
-        v.findViewById<MaterialSwitch>(R.id.swDrops).apply {
-            isChecked = prefs.simulateDrops
-            setOnCheckedChangeListener { _, on -> prefs.simulateDrops = on; engine.refreshSourceFlags() }
-        }
-        v.findViewById<MaterialSwitch>(R.id.swLeadOff).apply {
-            isChecked = prefs.simulateLeadOff
-            setOnCheckedChangeListener { _, on -> prefs.simulateLeadOff = on; engine.refreshSourceFlags() }
-        }
-        v.findViewById<TextView>(R.id.tvSettingsNote).text =
-            "Pilihan rekaman ECG/PPG berlaku pada sambungan berikutnya (putuskan lalu sambungkan lagi)."
     }
 
     private fun showAccountPicker() {

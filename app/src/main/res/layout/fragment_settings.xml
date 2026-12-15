@@ -77,46 +77,6 @@
             android:textColor="@color/text_secondary" android:textSize="11sp"
             android:text="Rekaman selalu disimpan di internal aplikasi (untuk Riwayat). Bila folder dipilih, salinan CSV + metadata dikirim ke sana setelah sesi selesai." />
 
-        <!-- ===== DATA DUMMY ===== -->
-        <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="4dp" android:layout_marginTop="20dp" android:text="DATA DUMMY" />
-        <com.google.android.material.card.MaterialCardView style="@style/Card"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:padding="14dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="Rekaman ECG (MIT-BIH)" android:textColor="@color/text_secondary" android:textSize="12sp" />
-                <Spinner android:id="@+id/spEcg" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" android:text="Rekaman PPG (BIDMC)"
-                    android:textColor="@color/text_secondary" android:textSize="12sp" />
-                <Spinner android:id="@+id/spPpg" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                <TextView android:id="@+id/tvSettingsNote" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" android:textColor="@color/text_secondary" android:textSize="11sp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="4dp" android:layout_marginTop="20dp" android:text="SIMULASI KONDISI" />
-        <com.google.android.material.card.MaterialCardView style="@style/Card"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:padding="14dp">
-                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/swBle"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="Pakai BLE nyata (ESP32)" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp" android:textColor="@color/text_secondary" android:textSize="11sp"
-                    android:text="Mati = data dummy lokal. Nyala = cari dan sambung ke ESP32 (firmware/esp32_dummy_ble). Simulasi di bawah hanya berlaku untuk data dummy." />
-                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/swDrops"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="Paket hilang (tiap 15 detik)" />
-                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/swLeadOff"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp" android:text="Elektroda terlepas (lead-off)" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
         <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="4dp" android:layout_marginTop="20dp" android:text="TAMPILAN" />
         <com.google.android.material.card.MaterialCardView style="@style/Card"
@@ -151,7 +111,9 @@
             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="14dp"
                 android:textColor="@color/text_secondary" android:textSize="12sp" android:lineSpacingExtra="3dp"
-                android:text="Prototipe pembelajaran/penelitian, bukan perangkat medis.\n\nSumber dataset: MIT-BIH Arrhythmia Database dan BIDMC PPG and Respiration Dataset (PhysioNet). Kanal Red PPG adalah turunan sintetis karena BIDMC hanya memiliki satu kanal PPG." />
+                android:text="Prototipe pembelajaran/penelitian, bukan perangkat medis.
+
+Data hanya diterima dari ESP32 lewat BLE; tidak ada data dummy di aplikasi." />
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 </ScrollView>

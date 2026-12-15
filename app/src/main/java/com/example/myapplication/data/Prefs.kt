@@ -5,25 +5,9 @@ import android.content.Context
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    var ecgRecord: String
-        get() = sp.getString("ecg_record", "ecg_mitdb_100.txt")!!
-        set(v) = sp.edit().putString("ecg_record", v).apply()
-    var ppgRecord: String
-        get() = sp.getString("ppg_record", "ppg_bidmc_01.txt")!!
-        set(v) = sp.edit().putString("ppg_record", v).apply()
     var windowSec: Int
         get() = sp.getInt("window_sec", 10)
         set(v) = sp.edit().putInt("window_sec", v).apply()
-    var simulateDrops: Boolean
-        get() = sp.getBoolean("sim_drops", false)
-        set(v) = sp.edit().putBoolean("sim_drops", v).apply()
-    var simulateLeadOff: Boolean
-        get() = sp.getBoolean("sim_leadoff", false)
-        set(v) = sp.edit().putBoolean("sim_leadoff", v).apply()
-    /** true = pindai dan sambung ke ESP32 lewat BLE nyata; false = data dummy lokal. */
-    var useBle: Boolean
-        get() = sp.getBoolean("use_ble", false)
-        set(v) = sp.edit().putBoolean("use_ble", v).apply()
     var lastDeviceAddress: String?
         get() = sp.getString("last_device_addr", null)
         set(v) = sp.edit().putString("last_device_addr", v).apply()

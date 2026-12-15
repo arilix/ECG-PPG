@@ -2,6 +2,18 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-15 — Android: aplikasi hanya menerima data dari ESP32 (tanpa data dummy)
+
+**Dihapus dari aplikasi Android**
+- `DummySignalSource`, `DummyData`, `DummyDeviceScanner`, preferensi `ecgRecord/ppgRecord/simulate*/useBle`, serta bagian *Data Dummy*, *Simulasi Kondisi*, dan sakelar *Pakai BLE nyata* di Pengaturan.
+- Folder `app/src/main/assets/dummy` (APK tidak lagi memuat data apa pun). Berkas itu dipindah ke `app/src/test/resources/dummy` hanya untuk `DspTest` (validasi algoritma di PC).
+
+**Diubah**
+- `MonitorEngine`: pemindaian dan sambungan selalu BLE (`BleDeviceScanner`, `BleSignalSource`). `DevicesFragment` selalu meminta izin Bluetooth.
+- Akun Google tetap simulasi (bukan data sinyal); iOS belum diubah dan masih memuat data dummy.
+
+**Pengujian**: build dan uji unit lulus; di emulator Android 9 (tanpa Bluetooth) tab Perangkat kosong dan menampilkan "Bluetooth mati", tab Live menunggu data, tanpa crash. Penerimaan data dari ESP32 sungguhan belum diuji.
+
 ## 2026-12-12 — Android: sumber data BLE nyata (ESP32)
 
 **Ditambah**
