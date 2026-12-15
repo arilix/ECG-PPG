@@ -65,6 +65,9 @@ enum DummyData {
         case "ecg_mitdb_100.txt": return "MIT-BIH 100 (ritme normal)"
         case "ecg_mitdb_119.txt": return "MIT-BIH 119 (ada PVC)"
         case "ecg_mitdb_208.txt": return "MIT-BIH 208 (PVC/couplet)"
+        case "ecg_ptt_s1_sit.txt", "ppg_ptt_s1_sit.txt": return "PTT s1 duduk"
+        case "ecg_ptt_s1_walk.txt", "ppg_ptt_s1_walk.txt": return "PTT s1 jalan di tempat (gerak)"
+        case "ecg_ptt_s1_run.txt", "ppg_ptt_s1_run.txt": return "PTT s1 lari (gerak berat)"
         default:
             let s = file.replacingOccurrences(of: ".txt", with: "").replacingOccurrences(of: "_", with: " ")
             if s.hasPrefix("ppg bidmc") { return "BIDMC " + (s.split(separator: " ").last.map(String.init) ?? "") }

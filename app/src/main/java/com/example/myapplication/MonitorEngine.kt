@@ -3,7 +3,10 @@ package com.example.myapplication
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import com.example.myapplication.data.BleDeviceScanner
+import com.example.myapplication.data.BleSignalSource
 import com.example.myapplication.data.Config
+import com.example.myapplication.data.LinkEvents
 import com.example.myapplication.data.DeviceScanner
 import com.example.myapplication.data.DummyData
 import com.example.myapplication.data.DummyDeviceScanner
@@ -89,14 +92,16 @@ class MonitorEngine(private val app: Application) : SignalListener {
         if (scanning || state != State.DISCONNECTED) return
         devices.clear()
         scanning = true
-        scanner = DummyDeviceScanner(object : DeviceScanner.Callback {
+        val cb = object : DeviceScanner.Callback {
             override fun onDevice(device: ScannedDevice) {
                 val i = devices.indexOfFirst { it.address == device.address }
                 if (i >= 0) devices[i] = device else devices.add(device)
                 notifyUpdate()
             }
             override fun onFinished() { scanning = false; scanner = null; notifyUpdate() }
-        }).also { it.start() }
+        }
+        scanner = if (prefs.useBle) BleDeviceScanner(app, cb) { recordError = it; notifyUpdate() } else DummyDeviceScanner(cb)
+        scanner?.start()
         notifyUpdate()
     }
 
@@ -112,6 +117,7 @@ class MonitorEngine(private val app: Application) : SignalListener {
         stopScan()
         device = target
         state = State.CONNECTING; notifyUpdate()
+        if (prefs.useBle) { connectBle(target); return }
         main.postDelayed({
             if (state != State.CONNECTING) return@postDelayed
             if (!target.compatible) {       // meniru GATT: layanan ECG/PPG tidak ditemukan
@@ -132,6 +138,44 @@ class MonitorEngine(private val app: Application) : SignalListener {
             }
             notifyUpdate()
         }, 1500)   // meniru waktu connect + discover service BLE
+    }
+
+    /** Sambung ke ESP32 sungguhan; [State.CONNECTED] baru setelah GATT siap dan notifikasi aktif. */
+    private fun connectBle(target: ScannedDevice) {
+        val events = object : LinkEvents {
+            override fun onLinkUp() {
+                if (state != State.CONNECTING) return
+                main.removeCallbacksAndMessages(null)
+                clearBuffers()
+                sourceLabel = "BLE: ${target.displayName}"
+                state = State.CONNECTED
+                prefs.lastDeviceAddress = target.address
+                notifyUpdate()
+            }
+            override fun onLinkDown(reason: String) {
+                if (state == State.DISCONNECTED) return
+                val wasConnected = state == State.CONNECTED
+                main.removeCallbacksAndMessages(null)
+                if (wasConnected) stopRecording(partial = true)
+                source?.stop(); source = null
+                state = State.DISCONNECTED; device = null
+                leadOff = false; fingerPresent = false
+                recordError = reason
+                notifyUpdate()
+            }
+        }
+        val src = BleSignalSource(app, target.address, events, "BLE ${target.displayName}")
+        source = src
+        src.start(this)
+        main.postDelayed({ if (state == State.CONNECTING) events.onLinkDown("Waktu menyambung habis (15 dtk). Pastikan ESP32 menyala dan dekat.") }, 15_000)
+    }
+
+    /** Dipanggil saat sumber data (dummy/BLE) diganti di Pengaturan. */
+    fun onSourceModeChanged() {
+        stopScan()
+        if (state != State.DISCONNECTED) disconnect()
+        devices.clear()
+        notifyUpdate()
     }
 
     fun disconnect() {

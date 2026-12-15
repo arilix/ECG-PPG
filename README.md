@@ -13,10 +13,10 @@ Perangkat keras belum dirakit, sehingga aplikasi dikembangkan dan diuji lebih du
 | Aplikasi Android (live, rekam CSV, riwayat, replay, salin ke folder, tema) | Selesai (data dummy) |
 | Aplikasi iOS (fitur sama, SwiftUI, iOS 17+) | Selesai (data dummy), diuji di simulator iPhone 15 iOS 26.5 |
 | DSP: R-peak, BPM ECG/PPG, interval RR, RMSSD | Selesai, divalidasi pada dataset |
-| Pencarian perangkat BLE | Simulasi (antarmuka `DeviceScanner` siap diganti) |
+| Pencarian dan sambungan BLE | Kode selesai (sakelar *Pakai BLE nyata* di Pengaturan); belum diuji dengan ESP32 sungguhan. Bawaan masih simulasi |
 | Login Google / pencadangan Drive | Simulasi / rencana |
 | SpO₂ | Rencana (butuh data nyata dua kanal + kalibrasi) |
-| Firmware ESP32, BLE nyata, perakitan | Rencana |
+| Firmware ESP32 | Sketch data dummy via BLE di `firmware/` (dikompilasi, belum diuji di papan); firmware sensor nyata dan perakitan masih rencana |
 
 ## Fitur aplikasi
 
@@ -100,7 +100,7 @@ Aset di `app/src/main/assets/dummy/` adalah kutipan 90 detik dari dataset publik
 python3 tools/make_dummy_assets.py <mitdb-1.0.0.zip> <bidmc-ppg-and-respiration-dataset-1.0.0.zip> app/src/main/assets/dummy
 ```
 
-Kanal **Red** pada data dummy bersifat **sintetis** (BIDMC hanya punya satu kanal PPG), sehingga SpO₂ tidak dapat dihitung dari data ini.
+Kanal **Red** pada data BIDMC bersifat **sintetis** (hanya satu kanal PPG), sehingga SpO₂ tidak dapat dihitung dari data itu. Tersedia juga tiga rekaman dari dataset *Pulse Transit Time PPG* (subjek 1: duduk, jalan, lari) dengan **dua kanal PPG nyata** dan gerak; lihat [`doc/DATA_DUMMY.md`](doc/DATA_DUMMY.md). Skrip: `tools/make_dummy_assets_ptt.py`.
 
 ## Struktur proyek
 
@@ -110,7 +110,7 @@ app/src/main/java/com/example/myapplication/
 ├── data/    # SignalSource, DeviceScanner, Series, rekaman CSV, StorageExporter, Prefs
 ├── dsp/     # RPeakDetector, PpgPeakDetector, RateTracker
 └── ui/      # WaveformView, Live/Devices/History/Settings, DetailActivity
-app/src/main/assets/dummy/   # data dummy (MIT-BIH, BIDMC)
+app/src/main/assets/dummy/   # data dummy (MIT-BIH, BIDMC, Pulse Transit Time PPG)
 app/src/test/                # uji unit DSP
 ios/ECGPPG.xcodeproj         # proyek Xcode versi iOS
 ios/ECGPPG/
@@ -119,6 +119,7 @@ ios/ECGPPG/
 └── Resources/dummy/         # salinan data dummy
 release/                     # ECGPPG-unsigned.ipa (build iOS tanpa tanda tangan)
 tools/                       # skrip pembuat aset dummy
+firmware/                    # sketch ESP32 (.ino): data dummy via BLE + Serial Monitor
 doc/                         # dokumentasi, proposal, screenshot, skrip validasi
 ```
 
@@ -144,4 +145,5 @@ Kode dilisensikan [MIT](LICENSE). Data dummy diturunkan dari dataset PhysioNet; 
 
 - G. B. Moody dan R. G. Mark, *The impact of the MIT-BIH Arrhythmia Database*, IEEE EMB Magazine, 2001.
 - M. A. F. Pimentel *et al.*, *Toward a robust estimation of respiratory rate from pulse oximeters*, IEEE TBME, 2017 (BIDMC PPG and Respiration Dataset).
+- *Pulse Transit Time PPG Dataset* (v1.1.0), PhysioNet; lisensi Open Data Commons Open Database License (ODbL) v1.0. Periksa nama penulis dan cara sitasi pada halaman dataset.
 - A. L. Goldberger *et al.*, *PhysioBank, PhysioToolkit, and PhysioNet*, Circulation, 2000.

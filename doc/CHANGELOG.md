@@ -2,6 +2,43 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-12 — Android: sumber data BLE nyata (ESP32)
+
+**Ditambah**
+- `data/BleProtocol.kt`: UUID dan parser paket (ECG 58 B, PPG 68 B, Status 8 B) sesuai `firmware/esp32_dummy_ble`.
+- `data/BleSignalSource.kt`: klien GATT (MTU 185, aktifkan notifikasi ECG/PPG/Status, kirim perintah mulai/henti); memanggil `SignalListener` yang sama dengan sumber dummy; flag lead-off dari karakteristik Status; penanda waktu 32-bit diperluas agar aman melewati 71 menit.
+- `data/BleDeviceScanner.kt`: pemindai BLE nyata (perangkat "kompatibel" bila iklannya memuat UUID layanan) dan `BlePermissions` (BLUETOOTH_SCAN/CONNECT di Android 12+, lokasi di Android 6–11).
+- `AndroidManifest.xml`: izin Bluetooth sesuai versi Android, `uses-feature` BLE tidak wajib.
+- Pengaturan: sakelar **Pakai BLE nyata (ESP32)** (`Prefs.useBle`, default mati = data dummy).
+- `BleProtocolTest.kt`: uji parser paket (4 tes).
+
+**Diubah**
+- `MonitorEngine`: memilih pemindai/sumber sesuai mode; di mode BLE status *terhubung* baru setelah GATT siap, batas waktu menyambung 15 dtk, koneksi putus saat merekam menyimpan sesi parsial; `onSourceModeChanged()` dipanggil saat sakelar diubah.
+- `DevicesFragment`: meminta izin BLE sebelum mencari/menyambung; teks petunjuk mengikuti mode.
+
+**Pengujian**: build dan uji unit lulus; di emulator (Android 13) mode dummy tidak berubah, dialog izin muncul dan pemindaian BLE nyata berjalan tanpa crash (emulator tanpa perangkat BLE di sekitar). **Belum diuji dengan ESP32 sungguhan.**
+
+## 2026-12-12 — Firmware ESP32 data dummy via BLE (`firmware/`)
+
+**Ditambah**
+- `firmware/esp32_dummy_ble/esp32_dummy_ble.ino`: GATT server BLE (`ESP32_HEALTH_01`) yang mengirim ECG 250 Hz dan PPG IR/Red 100 Hz dari data dummy di flash, paket batch 100 ms sesuai Tabel 3.9 (ECG 58 B, PPG 68 B, Status 8 B, Control 1 B). Serial Monitor 115200: JSON tiap 500 ms, opsi hex per paket, perintah `h/p/r/l/d` (jeda, lead-off, paket hilang). MTU 185 diminta; peringatan bila MTU < 71.
+- `firmware/esp32_dummy_ble/packet.h` (pengepakan paket tanpa dependensi Arduino), `dummy_data.h` (dibuat otomatis), `firmware/platformio.ini`.
+- `tools/make_esp32_dummy_header.py`: membuat `dummy_data.h` dari aset PTT (3 set × 30 detik).
+- `firmware/test/test_packet.cpp` (uji format paket di PC) dan `firmware/test/decode_log.py` (decoder log Serial: cek seq/timestamp/celah).
+- `firmware/README.md`: cara pakai, protokol dan UUID, uji dengan nRF Connect.
+
+**Pengujian**: dikompilasi untuk `esp32dev` (Arduino-ESP32 3.3.12, PlatformIO) untuk 3 set data dan opsi hex; uji format paket di PC lulus. **Belum diuji di papan ESP32 / ponsel.**
+
+## 2026-12-01 — Data dummy baru: Pulse Transit Time PPG (PhysioNet)
+
+**Ditambah**
+- `tools/make_dummy_assets_ptt.py`: membuat aset dari dataset PTT v1.1.0 (CSV, 500 Hz) menjadi ECG 250 Hz dan PPG 100 Hz (`ir,red`).
+- Aset `ecg_ptt_s1_{sit,walk,run}.txt` dan `ppg_ptt_s1_{sit,walk,run}.txt` di `app/src/main/assets/dummy/` dan `ios/ECGPPG/Resources/dummy/` (subjek 1, 90 detik). Kedua kanal PPG nyata (pleth_2 = IR, pleth_1 = Red), ada gerak jalan dan lari.
+- Label di `SignalSource.kt` (Android) dan `SignalSource.swift` (iOS): "PTT s1 duduk / jalan di tempat (gerak) / lari (gerak berat)". Daftar di Pengaturan terisi otomatis dari nama berkas.
+- `doc/DATA_DUMMY.md`, `README.md`: penjelasan sumber, pemetaan, penetapan Red/IR, dan lisensi ODbL.
+
+**Pengujian (emulator Android)**: BPM ECG = BPM PPG = 72 / 96 / 77 (duduk / jalan / lari), dekat HR anotasi dataset (≈ 75 / 96 / 80). Build iOS belum diuji (tidak tersedia di mesin ini).
+
 ## 2026-11-17 — Android: layar bisa digulir saat dirotasi (landscape)
 
 **Diubah**

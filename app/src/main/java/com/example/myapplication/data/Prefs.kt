@@ -20,6 +20,10 @@ class Prefs(ctx: Context) {
     var simulateLeadOff: Boolean
         get() = sp.getBoolean("sim_leadoff", false)
         set(v) = sp.edit().putBoolean("sim_leadoff", v).apply()
+    /** true = pindai dan sambung ke ESP32 lewat BLE nyata; false = data dummy lokal. */
+    var useBle: Boolean
+        get() = sp.getBoolean("use_ble", false)
+        set(v) = sp.edit().putBoolean("use_ble", v).apply()
     var lastDeviceAddress: String?
         get() = sp.getString("last_device_addr", null)
         set(v) = sp.edit().putString("last_device_addr", v).apply()
