@@ -6,6 +6,7 @@ Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
 **Ditambahkan**
 - `.github/workflows/ci.yml`: uji unit dan APK debug Android, uji paket dan build firmware ESP32, build iOS untuk simulator. Berjalan pada pull request dan push ke `main`.
+- `firmware/platformio.ini`: platform dikunci ke `espressif32@8.0.0` (core 3.3.12); 9.0.0 gagal build.
 - APK dari CI tidak berisi `GOOGLE_WEB_CLIENT_ID`, sehingga tombol Masuk hanya menampilkan petunjuk penyiapan.
 
 ## 2026-12-16 — Android: login Google sungguhan
