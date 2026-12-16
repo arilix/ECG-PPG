@@ -2,6 +2,12 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-16 — CI (GitHub Actions)
+
+**Ditambahkan**
+- `.github/workflows/ci.yml`: uji unit dan APK debug Android, uji paket dan build firmware ESP32, build iOS untuk simulator. Berjalan pada pull request dan push ke `main`.
+- APK dari CI tidak berisi `GOOGLE_WEB_CLIENT_ID`, sehingga tombol Masuk hanya menampilkan petunjuk penyiapan.
+
 ## 2026-12-16 — Android: login Google sungguhan
 
 **Diubah**

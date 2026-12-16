@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android (uji unit + APK debug)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25   # sama dengan gradle/gradle-daemon-jvm.properties
+          cache: gradle
+      - run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+  firmware:
+    name: Firmware (uji paket + build ESP32)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Uji format paket di PC
+        working-directory: firmware
+        run: g++ -std=c++11 -I esp32_dummy_ble test/test_packet.cpp -o "$RUNNER_TEMP/test_packet" && "$RUNNER_TEMP/test_packet"
+      - run: pip install platformio
+      - run: pio run -d firmware
+
+  ios:
+    name: iOS (build simulator)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: >
+          xcodebuild -project ios/ECGPPG.xcodeproj -scheme ECGPPG
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
