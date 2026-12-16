@@ -2,6 +2,15 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-16 — Android: login Google sungguhan
+
+**Diubah**
+- Login simulasi diganti "Masuk dengan Google" (`data/GoogleAuth.kt`, Credential Manager). `DummyAccounts` dihapus.
+- Pustaka baru: `androidx.credentials` 1.6.0, `credentials-play-services-auth`, `googleid` 1.1.1.
+- `GOOGLE_WEB_CLIENT_ID` dibaca dari `local.properties`; tanpa itu tombol Masuk menampilkan petunjuk penyiapan (`doc/LOGIN_GOOGLE.md`).
+- OAuth client (Android dan Web) dibuat di project Google Cloud baru "ECG PPG Monitor"; status masih *Testing*.
+- `PRIVACY.md` ditambahkan (dibutuhkan untuk Publish app).
+
 ## 2026-12-15 — Android: aplikasi hanya menerima data dari ESP32 (tanpa data dummy)
 
 **Dihapus dari aplikasi Android**

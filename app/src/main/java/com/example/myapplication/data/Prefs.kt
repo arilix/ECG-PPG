@@ -16,11 +16,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("export_tree", null)
         set(v) = sp.edit().putString("export_tree", v).apply()
     var googleName: String?
-        get() = sp.getString("google_name", null)
-        set(v) = sp.edit().putString("google_name", v).apply()
+        get() = sp.getString("account_name", null)
+        set(v) = sp.edit().putString("account_name", v).apply()
     var googleEmail: String?
-        get() = sp.getString("google_email", null)
-        set(v) = sp.edit().putString("google_email", v).apply()
+        get() = sp.getString("account_email", null)
+        set(v) = sp.edit().putString("account_email", v).apply()
     /** Mode tema: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM (-1), MODE_NIGHT_NO (1), MODE_NIGHT_YES (2). */
     var themeMode: Int
         get() = sp.getInt("theme_mode", androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
