@@ -39,13 +39,3 @@ object StorageExporter {
         }
     }.getOrDefault("Folder terpilih")
 }
-
-/** Akun Google untuk demo. Login nyata (OAuth + Drive API) belum diimplementasikan. */
-data class DummyAccount(val name: String, val email: String)
-
-object DummyAccounts {
-    val list = listOf(
-        DummyAccount("Demo Pengguna", "demo.user@example.com"),
-        DummyAccount("Akun Lab ECG", "lab.ecg@example.com"),
-    )
-}

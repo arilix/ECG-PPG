@@ -13,17 +13,17 @@ Aplikasi Android kini **hanya menerima data dari ESP32 lewat BLE** (tanpa data d
 | Aplikasi Android (live, rekam CSV, riwayat, replay, salin ke folder, tema) | Selesai (data dummy) |
 | Aplikasi iOS (fitur sama, SwiftUI, iOS 17+) | Selesai (data dummy), diuji di simulator iPhone 15 iOS 26.5 |
 | DSP: R-peak, BPM ECG/PPG, interval RR, RMSSD | Selesai, divalidasi pada dataset |
-| Pencarian dan sambungan BLE | Kode selesai (sakelar *Pakai BLE nyata* di Pengaturan); belum diuji dengan ESP32 sungguhan. Bawaan masih simulasi |
-| Login Google / pencadangan Drive | Simulasi / rencana |
+| Pencarian dan sambungan BLE | Kode selesai (Android hanya menerima data lewat BLE); belum diuji dengan ESP32 sungguhan |
+| Login Google / pencadangan Drive | Kode login selesai, perlu OAuth client ([`doc/LOGIN_GOOGLE.md`](doc/LOGIN_GOOGLE.md)); Drive masih rencana |
 | SpO₂ | Rencana (butuh data nyata dua kanal + kalibrasi) |
 | Firmware ESP32 | Sketch data dummy via BLE di `firmware/` (dikompilasi, belum diuji di papan); firmware sensor nyata dan perakitan masih rencana |
 
 ## Fitur aplikasi
 
 - **Live**: grafik ECG, PPG IR, PPG Red; BPM ECG/PPG, RMSSD, status *lead-off* dan jari; tombol rekam.
-- **Perangkat**: pencarian perangkat BLE (simulasi) dengan kekuatan sinyal dan lencana kompatibilitas.
+- **Perangkat**: pencarian perangkat BLE dengan kekuatan sinyal dan lencana kompatibilitas.
 - **Riwayat & Detail**: daftar sesi, rekonstruksi grafik dari CSV dengan zoom/geser, celah data tampil sebagai garis putus.
-- **Pengaturan** (slide samping): akun Google (simulasi), lokasi penyimpanan rekaman (salinan ke folder pilihan via Storage Access Framework), pilihan data dummy, simulasi paket hilang / elektroda terlepas, tema Sistem/Terang/Gelap.
+- **Pengaturan** (slide samping): login Google, lokasi penyimpanan rekaman (salinan ke folder pilihan via Storage Access Framework), tema Sistem/Terang/Gelap, durasi grafik live.
 - **Rekaman**: satu sesi = satu CSV (format *long/sparse*, timestamp dari perangkat) + metadata JSON; deteksi paket hilang.
 
 ## Tangkapan layar
@@ -66,7 +66,7 @@ Prasyarat: Android Studio (JDK 17), Android SDK. Aplikasi memakai SDK minimum 24
 ./gradlew testDebugUnitTest      # uji unit DSP pada data dummy
 ```
 
-Atau buka folder ini di Android Studio dan jalankan konfigurasi `app`. Tidak ada pustaka pihak ketiga tambahan (grafik digambar dengan `Canvas`).
+Atau buka folder ini di Android Studio dan jalankan konfigurasi `app`. Pustaka tambahan hanya Credential Manager dan `googleid` untuk login Google (grafik digambar dengan `Canvas`).
 
 ### iOS
 

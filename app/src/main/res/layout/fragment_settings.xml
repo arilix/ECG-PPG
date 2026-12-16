@@ -37,7 +37,7 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginStart="4dp" android:layout_marginTop="4dp"
             android:textColor="@color/text_secondary" android:textSize="11sp"
-            android:text="Login masih simulasi. Cadangan otomatis ke Google Drive belum aktif." />
+            android:text="Hanya nama dan email yang disimpan di ponsel. Cadangan otomatis ke Google Drive belum aktif." />
 
         <!-- ===== LOKASI PENYIMPANAN ===== -->
         <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"

@@ -1,7 +1,6 @@
 package com.example.myapplication.ui
 
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -9,9 +8,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
@@ -20,12 +19,12 @@ import androidx.fragment.app.Fragment
 import com.example.myapplication.App
 import com.example.myapplication.MonitorEngine
 import com.example.myapplication.R
-import com.example.myapplication.data.DummyAccounts
+import com.example.myapplication.data.GoogleAuth
 import com.example.myapplication.data.StorageExporter
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 
-/** Pengaturan (tampil di drawer samping): akun Google (simulasi), lokasi penyimpanan, data dummy, tampilan. */
+/** Pengaturan (tampil di drawer samping): akun Google, lokasi penyimpanan, data dummy, tampilan. */
 class SettingsFragment : Fragment() {
     private lateinit var engine: MonitorEngine
     private lateinit var tvAvatar: TextView
@@ -60,7 +59,7 @@ class SettingsFragment : Fragment() {
         tvAccSub = v.findViewById(R.id.tvAccSub); btnAccount = v.findViewById(R.id.btnAccount)
         tvStoreTitle = v.findViewById(R.id.tvStoreTitle); tvStorePath = v.findViewById(R.id.tvStorePath)
         btnReset = v.findViewById(R.id.btnResetFolder)
-        btnAccount.setOnClickListener { if (prefs.googleEmail == null) showAccountPicker() else signOut() }
+        btnAccount.setOnClickListener { if (prefs.googleEmail == null) signIn() else signOut() }
         v.findViewById<View>(R.id.btnPickFolder).setOnClickListener { pickFolder.launch(null) }
         btnReset.setOnClickListener { prefs.exportTreeUri = null; renderAccountAndStorage() }
         renderAccountAndStorage()
@@ -103,32 +102,28 @@ class SettingsFragment : Fragment() {
 
     }
 
-    private fun showAccountPicker() {
-        val ctx = requireContext()
-        val accounts = DummyAccounts.list
-        val dp = resources.displayMetrics.density
-        // Catatan ditaruh di judul kustom: setMessage() pada AlertDialog akan menyembunyikan daftar item.
-        val header = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((24 * dp).toInt(), (20 * dp).toInt(), (24 * dp).toInt(), (8 * dp).toInt())
-            addView(TextView(ctx).apply { text = "Masuk dengan Google (simulasi)"; textSize = 20f; setTypeface(typeface, Typeface.BOLD) })
-            addView(TextView(ctx).apply {
-                text = "Akun di bawah hanya contoh. Login Google dan Drive sungguhan belum diimplementasikan."
-                textSize = 12f; setPadding(0, (6 * dp).toInt(), 0, 0)
-            })
+    private fun signIn() {
+        val activity = requireActivity()
+        if (!GoogleAuth.isConfigured) {
+            AlertDialog.Builder(activity)
+                .setTitle("Login Google belum disiapkan")
+                .setMessage("Isi GOOGLE_WEB_CLIENT_ID di local.properties lalu build ulang. Langkahnya ada di doc/LOGIN_GOOGLE.md.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
         }
-        AlertDialog.Builder(ctx)
-            .setCustomTitle(header)
-            .setItems(accounts.map { "${it.name}\n${it.email}" }.toTypedArray()) { _, i ->
-                engine.prefs.googleName = accounts[i].name
-                engine.prefs.googleEmail = accounts[i].email
-                renderAccountAndStorage()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
+        btnAccount.isEnabled = false
+        GoogleAuth.signIn(activity) { name, email, error ->
+            if (email != null) { engine.prefs.googleName = name; engine.prefs.googleEmail = email }
+            if (view == null) return@signIn
+            btnAccount.isEnabled = true
+            if (error != null) Toast.makeText(activity, error, Toast.LENGTH_LONG).show()
+            renderAccountAndStorage()
+        }
     }
 
     private fun signOut() {
+        GoogleAuth.signOut(requireActivity())
         engine.prefs.googleName = null; engine.prefs.googleEmail = null; renderAccountAndStorage()
     }
 
@@ -136,7 +131,7 @@ class SettingsFragment : Fragment() {
         val prefs = engine.prefs
         val email = prefs.googleEmail; val name = prefs.googleName
         if (email == null) {
-            tvAvatar.text = "?"; tvAccName.text = "Belum masuk"; tvAccSub.text = "Untuk cadangan ke Google Drive"
+            tvAvatar.text = "?"; tvAccName.text = "Belum masuk"; tvAccSub.text = "Masuk dengan akun Google mana pun"
             btnAccount.text = "Masuk"
         } else {
             tvAvatar.text = (name ?: email).first().uppercase(); tvAccName.text = name ?: email
