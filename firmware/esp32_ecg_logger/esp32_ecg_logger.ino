@@ -10,6 +10,7 @@
   Papan : ESP32 DevKit V1 ("ESP32 Dev Module"), Arduino-ESP32 core 3.x. Pustaka: U8g2 (olikraus).
   Serial: 115200 baud. Perintah: h bantuan | s pindai I2C | C/c CSV nyala/mati | m tanda | p jeda | r lanjut
   Tombol: NEXT ganti layar | PREV beri tanda (marker) | SELECT tahan 1,5 dtk = jeda/lanjut kirim data
+          (modul sentuh TTP223 di GPIO 14/27/26; GPIO 26 tidak punya touch bawaan, jadi bukan pad kosong)
 */
 #include <Wire.h>
 #include <U8g2lib.h>
@@ -27,11 +28,13 @@
 #define I2C_RUN_HZ 400000        // turunkan ke 100000 bila ada galat I2C
 #define ADS_MUX 0x4000           // 0x4000 = AIN0, 0x5000 = AIN1, 0x6000 = AIN2, 0x7000 = AIN3 (terhadap GND)
 #define OLED_SH1106 1            // 1 = SH1106 (umumnya 1,3"), 0 = SSD1306
-#define PIN_LO_PLUS 32           // LO+ AD8232 (tidak tersambung = dianggap aman)
-#define PIN_LO_MINUS 33          // LO- AD8232
-#define BTN_NEXT 25              // aktif LOW (ke GND), INPUT_PULLUP
-#define BTN_PREV 26
-#define BTN_SELECT 27
+#define PIN_SDN 17               // SDN AD8232: diberi HIGH agar modul menyala (-1 bila tidak disambung)
+#define PIN_LO_PLUS 5            // LO+ AD8232 (tidak tersambung = dianggap aman)
+#define PIN_LO_MINUS 18          // LO- AD8232
+#define BTN_NEXT 14              // ganti layar
+#define BTN_PREV 27              // tanda (marker)
+#define BTN_SELECT 26            // tahan 1,5 dtk = jeda/lanjut kirim
+#define BTN_ACTIVE_HIGH 1        // 1 = modul sentuh digital (TTP223: HIGH saat disentuh); 0 = tombol ke GND
 #define TARGET_MINUTES 120
 #define DEVICE_NAME "ESP32_ECG_01"
 #define FW_MAJOR 0
@@ -249,7 +252,8 @@ static void handleSerial() {
 static void handleButtons() {
   static bool pn = false, pp = false, ps = false; static uint32_t tn = 0, tp = 0, tsDown = 0; static bool sDone = false;
   uint32_t now = millis();
-  bool n = !digitalRead(BTN_NEXT), p = !digitalRead(BTN_PREV), sel = !digitalRead(BTN_SELECT);
+  const bool act = BTN_ACTIVE_HIGH;
+  bool n = digitalRead(BTN_NEXT) == act, p = digitalRead(BTN_PREV) == act, sel = digitalRead(BTN_SELECT) == act;
   if (n && !pn && now - tn > 60) { tn = now; screenNo = (screenNo + 1) % 3; oledShow(); }
   if (p && !pp && now - tp > 60) { tp = now; doMark(); }
   if (sel && !ps) { tsDown = now; sDone = false; }
@@ -263,7 +267,9 @@ void setup() {
   delay(400);
   Serial.println(); Serial.println(F("=== ESP32 ECG Logger (AD8232 + ADS1115) ==="));
   printHelp();
-  pinMode(BTN_NEXT, INPUT_PULLUP); pinMode(BTN_PREV, INPUT_PULLUP); pinMode(BTN_SELECT, INPUT_PULLUP);
+  const int bm = BTN_ACTIVE_HIGH ? INPUT_PULLDOWN : INPUT_PULLUP;
+  pinMode(BTN_NEXT, bm); pinMode(BTN_PREV, bm); pinMode(BTN_SELECT, bm);
+  if (PIN_SDN >= 0) { pinMode(PIN_SDN, OUTPUT); digitalWrite(PIN_SDN, HIGH); }   // AD8232 aktif
   pinMode(PIN_LO_PLUS, INPUT_PULLDOWN); pinMode(PIN_LO_MINUS, INPUT_PULLDOWN);
   wireMx = xSemaphoreCreateMutex();
   Wire.begin(PIN_SDA, PIN_SCL); Wire.setClock(I2C_SCAN_HZ); Wire.setTimeOut(10);
