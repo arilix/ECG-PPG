@@ -17,7 +17,11 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.myapplication.App
 import com.example.myapplication.R
 import com.example.myapplication.data.CsvLoader
+import com.example.myapplication.data.LoadedSession
 import com.example.myapplication.data.SessionInfo
+import com.example.myapplication.ml.Analyzers
+import com.example.myapplication.ml.MiniJson
+import com.example.myapplication.ml.ModelStore
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import kotlin.math.abs
@@ -28,6 +32,7 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var info: SessionInfo
     private lateinit var tvInfo: TextView
     private lateinit var charts: List<WaveformView>
+    private var loaded: LoadedSession? = null
     private var dMin = 0.0
     private var dMax = 10.0
     private val spanIds = mapOf(R.id.btnSpan5 to 5.0, R.id.btnSpan10 to 10.0, R.id.btnSpan15 to 15.0, R.id.btnSpan30 to 30.0, R.id.btnSpanAll to 0.0)
@@ -68,6 +73,8 @@ class DetailActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 result.onSuccess { s ->
+                    loaded = s
+                    findViewById<MaterialButton>(R.id.btnAnalyze).apply { isEnabled = true; setOnClickListener { runAnalysis() } }
                     ecg.series = s.ecg; ir.series = s.ir; red.series = s.red
                     dMin = minOf(if (s.ecg.size > 0) s.ecg.firstX() else Double.MAX_VALUE, if (s.ir.size > 0) s.ir.firstX() else Double.MAX_VALUE)
                     dMax = max(max(s.ecg.lastX(), s.ir.lastX()), dMin + 1.0)
@@ -89,6 +96,73 @@ class DetailActivity : AppCompatActivity() {
             }
         }.start()
     }
+
+    // ---- analisis bentuk sinyal (ML) ---------------------------------------------------------
+
+    private fun fmt(v: Double?, d: Int = 0) = if (v == null || v.isNaN()) "--" else String.format(java.util.Locale.US, "%.${d}f", v)
+
+    private fun runAnalysis() {
+        val s = loaded ?: return
+        val btn = findViewById<MaterialButton>(R.id.btnAnalyze); val prog = findViewById<View>(R.id.progAnalysis)
+        btn.isEnabled = false; prog.visibility = View.VISIBLE
+        listOf(R.id.tvAnalysisEcg, R.id.tplEcg, R.id.tvAnalysisPpg, R.id.tplPpg, R.id.tvAnalysisFusi, R.id.tvAnalysisBench).forEach { findViewById<View>(it).visibility = View.GONE }
+        Thread {
+            val out = runCatching {
+                val m = ModelStore.get(applicationContext)
+                val e = if (s.ecg.size > 0) Analyzers.analyzeEcg(s.ecg.ys, s.ecg.size, m.ecg, m.ecgTemplat, xs = s.ecg.xs) else null
+                val p = if (s.ir.size > 0) Analyzers.analyzePpg(s.ir.ys, s.ir.size, m.ppg, m.ppgTemplat, xs = s.ir.xs) else null
+                Triple(m, e, p)
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                prog.visibility = View.GONE; btn.isEnabled = true; btn.text = "Ulangi analisis"
+                out.onSuccess { (m, e, p) -> showAnalysis(m, e, p) }
+                    .onFailure { findViewById<TextView>(R.id.tvAnalysisEcg).apply { visibility = View.VISIBLE; text = "Analisis gagal: ${it.message}" } }
+            }
+        }.start()
+    }
+
+    private fun showAnalysis(m: ModelStore, e: com.example.myapplication.ml.EcgResult?, p: com.example.myapplication.ml.PpgResult?) {
+        val tvE = findViewById<TextView>(R.id.tvAnalysisEcg); val tplE = findViewById<TemplateView>(R.id.tplEcg)
+        val tvP = findViewById<TextView>(R.id.tvAnalysisPpg); val tplP = findViewById<TemplateView>(R.id.tplPpg)
+        tvE.visibility = View.VISIBLE
+        if (e == null) tvE.text = "ECG: tidak ada data ECG pada sesi ini."
+        else if (e.jendela == 0) tvE.text = "ECG: ${fmt(e.menit, 1)} menit berisi data, tetapi tidak ada potongan bersambung ≥10 detik (sampel lead-off/tidak valid memutus sinyal), sehingga bentuk detak tidak dapat dibaca."
+        else if (e.valid == 0) tvE.text = "ECG: ${fmt(e.menit, 1)} menit dibaca, 0 dari ${e.jendela} jendela 10 detik memenuhi kualitas. Bentuk detak tidak konsisten, selang R-R tidak teratur, atau banyak sampel nol, sehingga model bentuk detak TIDAK dijalankan pada sinyal ini."
+        else {
+            val k = e.kelas
+            tvE.text = "ECG: ${fmt(e.menit, 1)} menit, jendela valid ${e.valid}/${e.jendela} (${fmt(100.0 * e.valid / e.jendela)}%)\nBPM ${fmt(e.bpm)} · SDNN ${fmt(e.sdnn)} ms · RMSSD ${fmt(e.rmssd)} ms\nBentuk detak: N ${k[0]} · S ${k[1]} · V ${k[2]} · F ${k[3]}\nKemiripan detak normal dengan MIT-BIH: r = ${fmt(e.korelasiTemplat, 2)}"
+            val cs = ArrayList<TemplateView.Curve>(); cs.add(TemplateView.Curve("MIT-BIH (N)", m.ecgTemplat, Color.parseColor("#3DDC84")))
+            e.templat?.let { cs.add(TemplateView.Curve("sesi ini", it, Color.parseColor("#FF6E6E"))) }
+            tplE.curves = cs; tplE.visibility = View.VISIBLE
+        }
+        tvP.visibility = View.VISIBLE
+        if (p == null) tvP.text = "PPG: tidak ada data PPG pada sesi ini (jari tidak menempel atau sensor mati)."
+        else if (p.valid == 0) tvP.text = "PPG: 0 dari ${p.jendela} jendela 10 detik memenuhi kualitas (denyut baik ${p.denyutBaik} dari ${p.denyut})."
+        else {
+            tvP.text = "PPG: jendela valid ${p.valid}/${p.jendela} (${fmt(100.0 * p.valid / p.jendela)}%) · denyut baik ${p.denyutBaik} dari ${p.denyut}\nBPM ${fmt(p.bpm)} · SDNN ${fmt(p.sdnn)} ms · RMSSD ${fmt(p.rmssd)} ms\nKemiripan bentuk denyut dengan BIDMC: r = ${fmt(p.korelasiTemplat, 2)}"
+            val cs = ArrayList<TemplateView.Curve>(); cs.add(TemplateView.Curve("BIDMC", m.ppgTemplat, Color.parseColor("#3DDC84")))
+            m.ppgTemplatAlat?.let { cs.add(TemplateView.Curve("MAX30102 (acuan)", it, Color.parseColor("#F2A541"))) }
+            p.templat?.let { cs.add(TemplateView.Curve("sesi ini", it, Color.parseColor("#4FC3F7"))) }
+            tplP.curves = cs; tplP.visibility = View.VISIBLE
+        }
+        val tvF = findViewById<TextView>(R.id.tvAnalysisFusi); tvF.visibility = View.VISIBLE
+        tvF.text = if (e != null && p != null && e.valid > 0 && p.valid > 0) {
+            val f = Analyzers.fuse(e, p)
+            if (f.jendelaCocok == 0) "Fusi ECG+PPG: tidak ada jendela ECG dan PPG yang valid pada waktu yang sama."
+            else "Fusi ECG+PPG: ${f.jendelaCocok} jendela bersamaan, selisih BPM rata-rata ${fmt(f.maeBpm, 1)} (dalam 5 bpm: ${fmt(100 * (f.dalam5Bpm ?: 0.0))}%)"
+        } else "Fusi ECG+PPG: belum bisa, butuh jendela valid dari ECG dan PPG sekaligus."
+        val tvB = findViewById<TextView>(R.id.tvAnalysisBench); tvB.visibility = View.VISIBLE; tvB.text = benchText(m.infoJson)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun benchText(json: String): String = runCatching {
+        val r = MiniJson.parse(json) as Map<String, Any?>; val e = r["ecg"] as Map<String, Any?>; val p = r["ppg"] as Map<String, Any?>
+        val pk = e["per_kelas"] as Map<String, Map<String, Any?>>; val f = p["fusi_bpm_ppg_vs_ecg"] as Map<String, Any?>
+        fun rc(c: String) = fmt((pk[c]?.get("recall") as Double?), 2)
+        "Acuan model: MIT-BIH (uji antar-pasien) akurasi ${fmt(100 * (e["akurasi"] as Double), 1)}%; recall N ${rc("N")}, V ${rc("V")}, S ${rc("S")}, F ${rc("F")} (S dan F lemah). " +
+            "BIDMC: akurasi denyut ${fmt(100 * (p["akurasi"] as Double), 1)}%, selisih BPM PPG vs ECG ${fmt(f["MAE_bpm"] as Double, 1)} bpm. Sinyal satu sadapan dibandingkan sebagai mirip, bukan setara."
+    }.getOrDefault("")
 
     private fun setupControls() {
         val total = dMax - dMin

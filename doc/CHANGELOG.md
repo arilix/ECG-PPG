@@ -2,6 +2,30 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-29 — PPG, menu OLED, tombol, dan analisis bentuk sinyal (ML)
+
+**Firmware (`esp32_ecg_logger.ino`, FW 0.3)**
+- PPG MAX30102 100 sps (perbaikan bit laju sampel 400 sps), paket BLE PPG, baris Serial `P,seq,ir,red`; `tools/log_serial.py` menyimpan PPG ke `<nama>_ppg.csv`.
+- OLED: layar status BLE, ECG, PPG, gabungan (bawaan), info tombol, pemindai I2C; titik status BLE; rotasi otomatis sampai tombol ditekan; perintah Serial `0`-`5`, `d` (diagnostik ADC), `b` (diagnostik tombol).
+- Tombol tekan biasa ke GND (`BTN_ACTIVE_HIGH 0`): NEXT/PREV ganti layar, SELECT pendek = penanda, tahan 1,5 dtk = jeda/lanjut kirim.
+- Temuan: keluaran AD8232 di GPIO 34 berosilasi ~120 Hz (rekaman ECG tidak valid); PPG valid.
+
+**Analisis dan ML (`tools/analisis/`, tidak ikut aplikasi)**
+- `ml_common.py` (pipeline bersama), `train_ecg.py` (MIT-BIH, DS1 latih, DS2 uji), `train_ppg.py` (BIDMC + data sensor MAX30102, polaritas otomatis), `forest_py.py`, `ECG_PPG_ML.ipynb`.
+- Model Random Forest diekspor ke JSON (~1,1 MB tiap model).
+
+**Aplikasi**
+- Paket `ml/` (Kotlin murni): `MlDsp`, `Forest`, `MiniJson`, `Analyzers`, `ModelStore`; aset `ecg_forest.json`, `ppg_forest.json`, `analisis_info.json`.
+- `DetailActivity`/`activity_detail.xml`/`TemplateView`: kartu "Analisis bentuk sinyal (ML)" pada sesi tersimpan (bukan realtime), perbandingan bentuk dengan MIT-BIH/BIDMC.
+- `MlParityTest` + fixture di `app/src/test/resources`: paritas dengan Python, rekaman PPG alat dianalisis (BPM 99), ECG alat ditolak, artefak ditolak.
+
+**Hasil**
+- ECG MIT-BIH (antar-pasien): akurasi 92,4%; N dan V baik, S dan F lemah. PPG BIDMC: akurasi denyut 90,2%, selisih BPM vs ECG 1,8 bpm. PPG alat 10 menit: 52/62 jendela valid, BPM 99 (adaptasi sensor memakai 60% awal rekaman yang sama; satu sesi, satu orang).
+- Diuji di emulator dengan rekaman lama yang dikonversi ke format CSV aplikasi.
+
+**Belum**
+- ECG alat masih tidak valid (perangkat keras), fusi ECG+PPG belum bisa pada data alat; uji BLE ulang setelah perubahan firmware; notebook belum dieksekusi.
+
 ## 2026-12-28 — Logger ECG: sumber ADC bawaan
 
 - `esp32_ecg_logger.ino`: `ECG_SOURCE 1` membaca OUTPUT AD8232 di GPIO 34 (ADC bawaan) karena ADS1115 rusak; `ECG_SOURCE 0` tetap mendukung ADS1115. `firmware/logger/platformio.ini`: `upload_speed 115200`.

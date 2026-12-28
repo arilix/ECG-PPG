@@ -1,0 +1,113 @@
+{
+ "ecg": {
+  "data": "MIT-BIH Arrhythmia Database, MLII, 360->250 Hz",
+  "protokol": "latih DS1 (22 rekaman), uji DS2 (21 rekaman), antar-pasien",
+  "pohon": 60,
+  "daun_maks": 300,
+  "akurasi": 0.9236048197137162,
+  "f1_makro": 0.4842855862548968,
+  "per_kelas": {
+   "N": {
+    "precision": 0.9567461416450566,
+    "recall": 0.9626842985256118,
+    "f1-score": 0.9597060346242724,
+    "support": 39474.0
+   },
+   "S": {
+    "precision": 0.10767946577629382,
+    "recall": 0.08409387222946545,
+    "f1-score": 0.09443631039531479,
+    "support": 1534.0
+   },
+   "V": {
+    "precision": 0.8203778259523072,
+    "recall": 0.9559725730783111,
+    "f1-score": 0.883,
+    "support": 2771.0
+   },
+   "F": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1-score": 0.0,
+    "support": 373.0
+   }
+  },
+  "confusion": [
+   [
+    38001,
+    1006,
+    462,
+    5
+   ],
+   [
+    1388,
+    129,
+    16,
+    1
+   ],
+   [
+    74,
+    48,
+    2649,
+    0
+   ],
+   [
+    256,
+    15,
+    102,
+    0
+   ]
+  ],
+  "detektor_R": {
+   "anotasi_terdeteksi": 90356,
+   "anotasi_total": 98235,
+   "sensitivitas": 0.9197943706418282,
+   "puncak_total": 90456
+  },
+  "detik_latih": 0.4
+ },
+ "ppg": {
+  "data": "BIDMC PPG and Respiration Dataset, PLETH+II, 125 Hz -> 100 Hz",
+  "protokol": "latih rekaman 1-36 + artefak sintetis, uji rekaman 37-53 per rekaman",
+  "pohon": 60,
+  "akurasi": 0.9024566876497131,
+  "per_kelas": {
+   "artefak": {
+    "precision": 0.9670344923311819,
+    "recall": 0.9161078238001314,
+    "f1-score": 0.9408825416118032,
+    "support": 15210.0
+   },
+   "baik": {
+    "precision": 0.639751552795031,
+    "recall": 0.8267055819044145,
+    "f1-score": 0.7213114754098361,
+    "support": 2741.0
+   }
+  },
+  "confusion": [
+   [
+    13934,
+    1276
+   ],
+   [
+    475,
+    2266
+   ]
+  ],
+  "fusi_bpm_ppg_vs_ecg": {
+   "jendela": 195,
+   "MAE_bpm": 1.793065945017447,
+   "median_selisih_bpm": 0.0,
+   "sesuai_dalam_5_bpm": 0.9128205128205128,
+   "korelasi": 0.7778815950731928
+  },
+  "alat_max30102": {
+   "denyut_uji_positif": 379,
+   "recall_baik": 0.6411609498680739,
+   "negatif_ditolak": 0.9912280701754386,
+   "catatan": "satu sesi, satu orang; uji = menit terakhir rekaman yang sama (tidak ikut dilatih)"
+  },
+  "catatan_label": "denyut baik = puncak PPG 80-550 ms setelah R ECG; artefak = puncak tak cocok + sintetis (derau, jalan acak, gigi gergaji, kotak)"
+ }
+}
