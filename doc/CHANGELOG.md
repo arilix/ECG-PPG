@@ -2,6 +2,12 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-29 — Penempatan elektrode dan foto perangkat
+
+- `doc/gambar/ecg_elektrode.png`, `doc/ELEKTRODE.md`: diambil dari branch `fitur/gambar-elektrode` (PR #5).
+- `doc/gambar/photo_*.jpg`: empat foto kotak perangkat (tutup atas, saklar, USB-C, kabel elektrode).
+- Isi perangkat: ESP32, baterai LiPo 2S, modul BMS + pengisi daya 2S, step-down 5 V dan 3,3 V. Model 3D perkiraan (sekitar 70 x 100 x 38 mm) dan slide "Perangkat" dibuat di luar repo (`~/ecg_logs/hasil/3d/`).
+
 ## 2026-12-29 — PPG, menu OLED, tombol, dan analisis bentuk sinyal (ML)
 
 **Firmware (`esp32_ecg_logger.ino`, FW 0.3)**
