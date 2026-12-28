@@ -2,6 +2,12 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-29 — Proposal direvisi dengan hasil dari perangkat dan ML
+
+- `doc/Proposal EKG - Revisi.docx` dan `.pdf` (63 halaman, sebelumnya 51): abstrak (ID dan EN), sampul, rumusan masalah dan batasan (machine learning hanya untuk membaca bentuk detak/denyut pada rekaman tersimpan), Subbab 3.3.4 (catu daya LiPo 2S + BMS + step-down), Bab IV baru 4.6 (perangkat dan penempatan elektrode), 4.7 (hasil akuisisi ECG dan PPG dari alat), 4.8 (analisis bentuk sinyal dengan ML), keterbatasan jadi 4.9, kesimpulan dan saran, tabel status fitur, serta daftar isi, gambar, dan tabel (nomor halaman dihitung ulang dari PDF).
+- Isi lama yang tidak diubah: landasan teori, perhitungan perancangan (termasuk umur baterai 1S), Bab V, daftar pustaka, dan lampiran. Perhitungan daya masih mengacu ke rancangan awal, belum ke LiPo 2S.
+- Sampul masih berisi placeholder (nama, NIM, dosen, institusi).
+
 ## 2026-12-29 — Penempatan elektrode dan foto perangkat
 
 - `doc/gambar/ecg_elektrode.png`, `doc/ELEKTRODE.md`: diambil dari branch `fitur/gambar-elektrode` (PR #5).
