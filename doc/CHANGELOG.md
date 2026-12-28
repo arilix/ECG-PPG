@@ -2,6 +2,12 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-28 — Panduan penempatan elektrode
+
+**Ditambahkan**
+- `doc/ELEKTRODE.md` dan `doc/gambar/ecg_elektrode.png`: letak RA (merah), LA (kuning), RL (hijau) di badan, plus tips sinyal.
+- Tautan di `doc/README.md`.
+
 ## 2026-12-16 — CI (GitHub Actions)
 
 **Ditambahkan**
