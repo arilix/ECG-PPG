@@ -2,6 +2,10 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-28 — Pin logger ECG disesuaikan
+
+- `esp32_ecg_logger.ino`: SDN = GPIO 17 (HIGH), LO+ = 5, LO- = 18, sentuh = 14/27/26 (modul TTP223, aktif HIGH; `BTN_ACTIVE_HIGH`). `doc/ECG_LOGGER.md` disesuaikan.
+
 ## 2026-12-28 — Logger ECG (AD8232 + ADS1115)
 
 **Ditambahkan**

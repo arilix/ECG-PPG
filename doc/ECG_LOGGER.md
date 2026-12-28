@@ -8,8 +8,8 @@ Firmware: `firmware/esp32_ecg_logger/esp32_ecg_logger.ino`. Saat menyala ia memi
 | I2C | SDA = GPIO 21, SCL = GPIO 22 (satu bus untuk semua) |
 | ADS1115 | alamat 0x48..0x4B terdeteksi otomatis; keluaran AD8232 ke **A0** (`ADS_MUX`) |
 | OLED | SH1106 1,3" di 0x3C/0x3D (`OLED_SH1106 0` bila SSD1306) |
-| Tombol | NEXT = 25, PREV = 26, SELECT = 27, ke GND |
-| Lead-off | LO+ = 32, LO- = 33 (bila tidak tersambung, dianggap aman) |
+| AD8232 | SDN = GPIO 17 (diberi HIGH oleh firmware), LO+ = GPIO 5, LO- = GPIO 18 (opsional); OUTPUT ke A0 ADS1115 |
+| Tombol sentuh | modul sentuh digital (TTP223, HIGH saat disentuh): NEXT = GPIO 14, PREV = GPIO 27, SELECT = GPIO 26. `BTN_ACTIVE_HIGH 0` bila memakai tombol biasa ke GND |
 
 ## Cara pakai
 1. **Cek I2C dulu:** set `I2C_SCAN_ONLY 1`, upload, buka Serial Monitor 115200. Harus muncul ADS1115 (0x48), OLED (0x3C), dan MAX30102 (0x57) bila terpasang. Lalu kembalikan ke `0`.
