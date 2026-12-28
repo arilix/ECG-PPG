@@ -6,7 +6,8 @@ Firmware: `firmware/esp32_ecg_logger/esp32_ecg_logger.ino`. Saat menyala ia memi
 | Bagian | Asumsi |
 |---|---|
 | I2C | SDA = GPIO 21, SCL = GPIO 22 (satu bus untuk semua) |
-| ADS1115 | alamat 0x48..0x4B terdeteksi otomatis; keluaran AD8232 ke **A0** (`ADS_MUX`) |
+| Sumber ECG | `ECG_SOURCE 1` (bawaan): OUTPUT AD8232 ke **GPIO 34**, ADC bawaan ESP32 (12-bit, 250 Hz, rata-rata 4x). `ECG_SOURCE 0` = lewat ADS1115 (lebih linear dan presisi) |
+| ADS1115 (hanya bila `ECG_SOURCE 0`) | alamat 0x48..0x4B terdeteksi otomatis; keluaran AD8232 ke **A0** (`ADS_MUX`) |
 | OLED | SH1106 1,3" di 0x3C/0x3D (`OLED_SH1106 0` bila SSD1306) |
 | AD8232 | SDN = GPIO 17 (diberi HIGH oleh firmware), LO+ = GPIO 5, LO- = GPIO 18 (opsional); OUTPUT ke A0 ADS1115 |
 | Tombol sentuh | modul sentuh digital (TTP223, HIGH saat disentuh): NEXT = GPIO 14, PREV = GPIO 27, SELECT = GPIO 26. `BTN_ACTIVE_HIGH 0` bila memakai tombol biasa ke GND |
@@ -30,7 +31,10 @@ Firmware: `firmware/esp32_ecg_logger/esp32_ecg_logger.ino`. Saat menyala ia memi
 - Waktu paket (`t_us`) 32-bit akan melampaui batas ~71 menit; aplikasi sudah memperluasnya (`BleSignalSource`), tetapi ini belum diuji pada rekaman >71 menit.
 
 ## Format CSV Serial
-`seq,raw[,L]`: `seq` nomor sampel sejak boot (250 Hz), `raw` hitungan ADS1115 (0,125 mV/hitungan, tegangan keluaran AD8232 = raw x 0,000125 V), `L` = elektroda lepas. Baris `#T` = waktu komputer, `#M` = tanda, `#GAP` = kabel terputus.
+`seq,raw[,L]`: `seq` nomor sampel sejak boot (250 Hz), `raw` hitungan ADS1115 (ADS1115: 0,125 mV/hitungan; ADC bawaan: 0..4095 = 0..3,3 V), `L` = elektroda lepas. Baris `#T` = waktu komputer, `#M` = tanda, `#GAP` = kabel terputus.
+
+## Catatan ADS1115 rusak / bus I2C mati
+Modul ADS1115 yang rusak bisa menahan SDA/SCL sehingga **seluruh bus I2C tampak kosong** (OLED dan MAX30102 ikut tidak terbaca). Cabut ADS1115 dari bus dan pindai ulang. ADC bawaan ESP32 lebih berisik dan tidak linear di tepi rentang (sekitar 0,1 V dari 0 dan 3,3 V); untuk ECG satu kanal dari AD8232 (keluaran ~1,5 V di tengah) cukup, tetapi kurang bersih dibanding ADS1115.
 
 ## Belum teruji
 Firmware dan skrip komputer baru diuji kompilasi dan simulasi port; **belum diuji pada papan dan sensor sungguhan**. Nilai 12-bit di BLE = tegangan dalam mV (0..4095), jadi puncak R di aplikasi mengikuti keluaran AD8232.

@@ -2,6 +2,10 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-28 — Logger ECG: sumber ADC bawaan
+
+- `esp32_ecg_logger.ino`: `ECG_SOURCE 1` membaca OUTPUT AD8232 di GPIO 34 (ADC bawaan) karena ADS1115 rusak; `ECG_SOURCE 0` tetap mendukung ADS1115. `firmware/logger/platformio.ini`: `upload_speed 115200`.
+
 ## 2026-12-28 — Pin logger ECG disesuaikan
 
 - `esp32_ecg_logger.ino`: SDN = GPIO 17 (HIGH), LO+ = 5, LO- = 18, sentuh = 14/27/26 (modul TTP223, aktif HIGH; `BTN_ACTIVE_HIGH`). `doc/ECG_LOGGER.md` disesuaikan.

@@ -28,6 +28,8 @@
 #define I2C_RUN_HZ 400000        // turunkan ke 100000 bila ada galat I2C
 #define ADS_MUX 0x4000           // 0x4000 = AIN0, 0x5000 = AIN1, 0x6000 = AIN2, 0x7000 = AIN3 (terhadap GND)
 #define OLED_SH1106 1            // 1 = SH1106 (umumnya 1,3"), 0 = SSD1306
+#define ECG_SOURCE 1             // 0 = ADS1115 (I2C), 1 = ADC bawaan ESP32 (OUTPUT AD8232 ke GPIO 34)
+#define PIN_ECG_ADC 34           // dipakai bila ECG_SOURCE 1 (ADC1, hanya input)
 #define PIN_SDN 17               // SDN AD8232: diberi HIGH agar modul menyala (-1 bila tidak disambung)
 #define PIN_LO_PLUS 5            // LO+ AD8232 (tidak tersambung = dianggap aman)
 #define PIN_LO_MINUS 18          // LO- AD8232
@@ -43,6 +45,11 @@
 
 // Konfigurasi ADS1115: kontinu, +-4,096 V (1 LSB = 0,125 mV), 475 SPS, komparator mati.
 #define ADS_CONFIG (0x8000 | ADS_MUX | 0x0200 | 0x00C0 | 0x0003)
+#if ECG_SOURCE == 0
+#define V_PER_COUNT 0.000125f                // ADS1115 +-4,096 V
+#else
+#define V_PER_COUNT (3.3f / 4095.0f)         // ADC bawaan, 11 dB (kasar: tidak linear di tepi rentang)
+#endif
 #define ECG_PERIOD_MS 4                      // 250 Hz
 #define RING_N 4096                          // penyangga ~16 detik
 #define RING_MASK (RING_N - 1)
@@ -126,7 +133,11 @@ static bool adsRead(uint8_t reg, uint16_t &v) {
   uint8_t h = Wire.read(), l = Wire.read(); v = ((uint16_t)h << 8) | l; return true;
 }
 // Nilai 12-bit untuk paket BLE: 1 hitungan = 1 mV (0..4,095 V), keluaran AD8232 ~0,3..3,0 V.
+#if ECG_SOURCE == 0
 static inline uint16_t to12(int16_t raw) { int32_t v = raw >> 3; return v < 0 ? 0 : v > 4095 ? 4095 : v; }
+#else
+static inline uint16_t to12(int16_t raw) { return raw < 0 ? 0 : raw > 4095 ? 4095 : raw; }   // hitungan ADC 12-bit apa adanya
+#endif
 
 static void acqTask(void *) {
   TickType_t last = xTaskGetTickCount();
@@ -134,12 +145,17 @@ static void acqTask(void *) {
   for (;;) {
     vTaskDelayUntil(&last, pdMS_TO_TICKS(ECG_PERIOD_MS));
     bool ok = false; uint16_t r = 0;
+#if ECG_SOURCE == 0
     if (xSemaphoreTake(wireMx, pdMS_TO_TICKS(8)) == pdTRUE) {
       ok = adsRead(0, r);
       xSemaphoreGive(wireMx);
     } else missCount++;
+#else
+    uint32_t acc = 0; for (int i = 0; i < 4; i++) acc += analogRead(PIN_ECG_ADC);   // rata-rata 4x menekan derau
+    r = acc / 4; ok = true;
+#endif
     if (ok) { good = (int16_t)r; consec = 0; }
-    else { errCount++; if (++consec >= 25) {      // bus macet: mulai ulang I2C dan ADS1115
+    else { errCount++; if (++consec >= 25 && ECG_SOURCE == 0) {      // bus macet: mulai ulang I2C dan ADS1115
       if (xSemaphoreTake(wireMx, pdMS_TO_TICKS(200)) == pdTRUE) {
         Wire.end(); delay(5); Wire.begin(PIN_SDA, PIN_SCL); Wire.setClock(I2C_RUN_HZ); Wire.setTimeOut(10);
         adsWriteCfg(); xSemaphoreGive(wireMx); recoverCount++;
@@ -197,7 +213,7 @@ static void snapshotWave() {                 // ~4 detik terakhir -> 128 kolom (
   }
 }
 static void drawScreen() {
-  char b[32]; uint32_t s = acqHead / 250; float volts = lastRaw * 0.000125f;
+  char b[32]; uint32_t s = acqHead / 250; float volts = lastRaw * V_PER_COUNT;
   u8g2.setFont(u8g2_font_6x10_tf);
   if (millis() < markFlashUntil) { snprintf(b, sizeof b, "TANDA #%lu", (unsigned long)markCount); u8g2.drawStr(0, 10, b); return; }
   if (screenNo == 0) {
@@ -242,7 +258,7 @@ static void handleSerial() {
     char c = Serial.read();
     if (c == 'h') printHelp();
     else if (c == 's') { Serial.println(F("[I2C] pindai ulang (beberapa sampel hilang sesaat)")); doScan(); }
-    else if (c == 'C') { csvOn = true; Serial.println(F("#CSV,seq,raw  (seq = nomor sampel sejak boot, 250 Hz; raw = ADS1115, 0,125 mV/hitungan; kolom ke-3 L = elektroda lepas)")); }
+    else if (c == 'C') { csvOn = true; Serial.println(F("#CSV,seq,raw  (seq = nomor sampel sejak boot, 250 Hz; raw = hitungan ADC (ADS1115: 0,125 mV; ADC bawaan: 12-bit 0..4095 = 0..3,3 V); kolom ke-3 L = elektroda lepas)")); }
     else if (c == 'c') { csvOn = false; Serial.println(F("#CSV off")); }
     else if (c == 'm') doMark();
     else if (c == 'p') { outputPaused = true; Serial.println(F("[SERIAL] jeda kirim")); }
@@ -284,6 +300,11 @@ void setup() {
 #if I2C_SCAN_ONLY
   for (;;) { delay(3000); doScan(); oledShow(); }
 #endif
+#if ECG_SOURCE == 1
+  analogReadResolution(12); analogSetPinAttenuation(PIN_ECG_ADC, ADC_11db);
+  Serial.printf("[ECG] sumber: ADC bawaan GPIO %d (ADS1115 tidak dipakai)\n", PIN_ECG_ADC);
+  Wire.setClock(I2C_RUN_HZ); if (oledAddr) u8g2.setBusClock(I2C_RUN_HZ);
+#else
   while (!adsAddr) {                           // ADS1115 wajib ada
     Serial.println(F("[ERROR] ADS1115 tidak ditemukan (0x48..0x4B). Cek VDD/GND/SDA/SCL dan pin ADDR. Mencoba lagi..."));
     oledMessage("ADS1115 TIDAK ADA", "cek kabel I2C", "(lihat Serial)");
@@ -297,6 +318,7 @@ void setup() {
   Serial.printf("[ADS1115] alamat 0x%02X tulis:%s baca-konfig:%s cfg=0x%04X (harap 0x%04X) sampel=%d,%d (%.3f V)\n", adsAddr, wr ? "ok" : "GAGAL",
                 rd ? "ok" : "GAGAL", cfg, ADS_CONFIG & 0x7FFF | 0x8000, (int16_t)v1, (int16_t)v2, (int16_t)v2 * 0.000125f);
   if (!wr || !rd) Serial.println(F("[PERINGATAN] komunikasi ADS1115 bermasalah; coba I2C_RUN_HZ 100000"));
+#endif
 
   BLEDevice::init(DEVICE_NAME); BLEDevice::setMTU(185);
   server = BLEDevice::createServer(); server->setCallbacks(new ServerCb());
@@ -348,7 +370,7 @@ void loop() {
   if (now - tSum >= 1000) {
     tSum = now; uint32_t s = acqHead / 250;
     if (!csvOn) Serial.printf("[%02lu:%02lu:%02lu] raw=%d (%.3f V) LO=%s BLE=%s kirim=%lu err=%lu rec=%lu miss=%lu ovr=%lu%s\n",
-        (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60), (int)lastRaw, lastRaw * 0.000125f, lastLo ? "LEPAS" : "ok",
+        (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60), (int)lastRaw, lastRaw * V_PER_COUNT, lastLo ? "LEPAS" : "ok",
         connected ? "ya" : "tidak", (unsigned long)pktSent, (unsigned long)errCount, (unsigned long)recoverCount, (unsigned long)missCount,
         (unsigned long)overruns, outputPaused ? " JEDA" : "");
   }
