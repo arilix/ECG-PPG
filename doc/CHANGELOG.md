@@ -2,6 +2,18 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-28 — Logger ECG (AD8232 + ADS1115)
+
+**Ditambahkan**
+- `firmware/esp32_ecg_logger/esp32_ecg_logger.ino` (+ `firmware/logger/platformio.ini`): pemindai I2C, akuisisi ECG 250 Hz lewat ADS1115, kirim via BLE (format paket yang sama) dan Serial CSV, OLED SH1106 (3 layar), 3 tombol, pemulihan I2C otomatis.
+- `tools/log_serial.py`: pencatat Serial ke CSV di komputer (sambung ulang otomatis).
+- `doc/ECG_LOGGER.md`: asumsi rangkaian, langkah, dan catatan rekaman 2 jam.
+- CI: build firmware logger.
+
+**Catatan**
+- Belum diuji pada perangkat keras; hanya kompilasi dan uji skrip dengan port semu.
+- Aplikasi belum menahan layar menyala / foreground service untuk rekaman panjang.
+
 ## 2026-12-16 — CI (GitHub Actions)
 
 **Ditambahkan**
