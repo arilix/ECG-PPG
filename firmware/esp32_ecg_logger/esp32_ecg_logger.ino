@@ -8,8 +8,8 @@
   Bukan alat medis.
 
   Papan : ESP32 DevKit V1 ("ESP32 Dev Module"), Arduino-ESP32 core 3.x. Pustaka: U8g2 (olikraus).
-  Serial: 115200 baud. Perintah: h bantuan | s pindai I2C | C/c CSV nyala/mati | m tanda | p jeda | r lanjut
-  Tombol: NEXT ganti layar | PREV beri tanda (marker) | SELECT tahan 1,5 dtk = jeda/lanjut kirim data
+  Serial: 115200 baud. Perintah: h bantuan | 0-5 pilih layar OLED | s pindai I2C | C/c CSV nyala/mati | m tanda | p jeda | r lanjut
+  Tombol: NEXT layar berikut | PREV layar sebelumnya | SELECT sentuh = tanda (marker), tahan 1,5 dtk = jeda/lanjut kirim
           (modul sentuh TTP223 di GPIO 14/27/26; GPIO 26 tidak punya touch bawaan, jadi bukan pad kosong)
 */
 #include <Wire.h>
@@ -36,11 +36,14 @@
 #define BTN_NEXT 14              // ganti layar
 #define BTN_PREV 27              // tanda (marker)
 #define BTN_SELECT 26            // tahan 1,5 dtk = jeda/lanjut kirim
-#define BTN_ACTIVE_HIGH 1        // 1 = modul sentuh digital (TTP223: HIGH saat disentuh); 0 = tombol ke GND
+#define BTN_ACTIVE_HIGH 0        // 0 = tombol tekan ke GND (INPUT_PULLUP, LOW saat ditekan); 1 = modul sentuh TTP223 (HIGH saat disentuh)
+#define PPG_ENABLE 1             // 1 = baca MAX30102 (0x57) dan kirim PPG IR/Red 100 Hz
+#define PPG_LED_PA 0x24          // arus LED Red/IR (0x24 = ~7 mA; naikkan s.d. 0x7F bila sinyal lemah)
+#define PPG_FINGER_IR 30000      // IR di atas nilai ini = jari menempel
 #define TARGET_MINUTES 120
 #define DEVICE_NAME "ESP32_ECG_01"
 #define FW_MAJOR 0
-#define FW_MINOR 2
+#define FW_MINOR 3
 // -----------------------------------------------------------------------------------------------------
 
 // Konfigurasi ADS1115: kontinu, +-4,096 V (1 LSB = 0,125 mV), 475 SPS, komparator mati.
@@ -53,6 +56,9 @@
 #define ECG_PERIOD_MS 4                      // 250 Hz
 #define RING_N 4096                          // penyangga ~16 detik
 #define RING_MASK (RING_N - 1)
+#define PPG_RING_N 1024                      // penyangga PPG ~10 detik
+#define PPG_RING_MASK (PPG_RING_N - 1)
+#define MAX_ADDR 0x57
 
 #define SVC_UUID    "7e3a0001-3c4d-4e5f-8a6b-1c2d3e4f5a6b"
 #define ECG_UUID    "7e3a0002-3c4d-4e5f-8a6b-1c2d3e4f5a6b"
@@ -78,6 +84,14 @@ volatile uint32_t errCount = 0, missCount = 0, recoverCount = 0;
 volatile int16_t lastRaw = 0;
 volatile bool lastLo = false;
 
+// ---- penyangga PPG MAX30102 (ditulis ppgTask, dibaca loop) ----
+uint32_t ppgIr[PPG_RING_N], ppgRed[PPG_RING_N];
+volatile uint32_t ppgHead = 0;               // jumlah sampel PPG sejak boot
+volatile uint32_t ppgErr = 0, ppgLastIr = 0, ppgLastRed = 0;
+volatile uint32_t ppgRate = 0;
+volatile bool ppgOk = false;                 // sensor ditemukan dan dikonfigurasi
+uint32_t ppgSendSeq = 0, ppgPktBase = 0, ppgPktSent = 0;
+
 // ---- BLE ----
 BLEServer *server;
 BLECharacteristic *chEcg, *chPpg, *chStatus, *chCtrl;
@@ -89,7 +103,9 @@ bool outputPaused = false;                   // jeda manual (tombol/serial): tid
 uint32_t sendSeq = 0, pktBase = 0;           // sampel global berikutnya yang dikirim; awal nomor urut paket
 uint32_t pktSent = 0, overruns = 0, lastMtuWarnMs = 0;
 bool csvOn = false;
+bool autoRot = true;                         // putar layar otomatis sampai tombol pertama ditekan
 uint8_t screenNo = 0;
+#define SCREEN_N 6                           // 0 status, 1 ECG, 2 PPG, 3 ECG+PPG, 4 BLE/tombol, 5 I2C
 uint32_t markCount = 0, markFlashUntil = 0;
 
 static const char *nameOf(uint8_t a) {
@@ -151,6 +167,8 @@ static void acqTask(void *) {
       xSemaphoreGive(wireMx);
     } else missCount++;
 #else
+    // Diagnosa ('d') menunjukkan nol BUKAN kegagalan ADC: tegangan di pin benar-benar jatuh ke 0 V lalu naik
+    // eksponensial (osilasi ~120 Hz di keluaran AD8232), jadi nilai apa adanya dicatat, tidak disaring.
     uint32_t acc = 0; for (int i = 0; i < 4; i++) acc += analogRead(PIN_ECG_ADC);   // rata-rata 4x menekan derau
     r = acc / 4; ok = true;
 #endif
@@ -167,6 +185,51 @@ static void acqTask(void *) {
     ringRaw[h & RING_MASK] = good; ringLo[h & RING_MASK] = lo;
     lastRaw = good; lastLo = lo;
     acqHead = h + 1;
+  }
+}
+
+// ---- MAX30102 ----
+static bool maxWrite(uint8_t reg, uint8_t v) { Wire.beginTransmission(MAX_ADDR); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
+static bool maxReadReg(uint8_t reg, uint8_t &v) {
+  Wire.beginTransmission(MAX_ADDR); Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)MAX_ADDR, (uint8_t)1) != 1) return false;
+  v = Wire.read(); return true;
+}
+static bool maxInit() {
+  uint8_t id = 0;
+  if (!maxReadReg(0xFF, id) || id != 0x15) { Serial.printf("[PPG] MAX30102 tidak merespons (id=0x%02X, harap 0x15)\n", id); return false; }
+  bool ok = maxWrite(0x09, 0x40); delay(50);                       // reset
+  ok &= maxWrite(0x02, 0x00) & maxWrite(0x03, 0x00);               // tanpa interupsi
+  ok &= maxWrite(0x04, 0x00) & maxWrite(0x05, 0x00) & maxWrite(0x06, 0x00);   // bersihkan penunjuk FIFO
+  ok &= maxWrite(0x08, 0x10);                                      // rata-rata 1, rollover aktif
+  ok &= maxWrite(0x09, 0x03);                                      // mode SpO2: Red + IR
+  ok &= maxWrite(0x0A, 0x27);                                      // ADC 4096 nA (01), 100 sps (001), pulsa 411 us (11) = 18 bit
+  ok &= maxWrite(0x0C, PPG_LED_PA) & maxWrite(0x0D, PPG_LED_PA);   // arus LED Red, IR
+  Serial.printf("[PPG] MAX30102 %s (arus LED 0x%02X, 100 sps, 18 bit)\n", ok ? "siap" : "GAGAL dikonfigurasi", PPG_LED_PA);
+  return ok;
+}
+static void ppgTask(void *) {
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(25));
+    if (xSemaphoreTake(wireMx, pdMS_TO_TICKS(20)) != pdTRUE) continue;
+    uint8_t wr = 0, rd = 0; bool ok = maxReadReg(0x04, wr) && maxReadReg(0x06, rd);
+    int n = ok ? ((wr - rd) & 0x1F) : 0;
+    while (n > 0) {
+      int chunk = n > 5 ? 5 : n;
+      Wire.beginTransmission(MAX_ADDR); Wire.write(0x07);
+      if (Wire.endTransmission(false) != 0 || Wire.requestFrom((uint8_t)MAX_ADDR, (uint8_t)(chunk * 6)) != chunk * 6) { ok = false; break; }
+      for (int i = 0; i < chunk; i++) {
+        uint32_t red = 0, ir = 0;
+        for (int b = 0; b < 3; b++) red = (red << 8) | Wire.read();
+        for (int b = 0; b < 3; b++) ir = (ir << 8) | Wire.read();
+        red &= 0x3FFFF; ir &= 0x3FFFF;
+        uint32_t h = ppgHead; ppgRed[h & PPG_RING_MASK] = red; ppgIr[h & PPG_RING_MASK] = ir; ppgLastRed = red; ppgLastIr = ir; ppgHead = h + 1;
+      }
+      n -= chunk;
+    }
+    if (!ok) ppgErr++;
+    xSemaphoreGive(wireMx);
   }
 }
 
@@ -192,7 +255,7 @@ class CtrlCb : public BLECharacteristicCallbacks {
 static uint16_t peerMtu() { return connected ? server->getPeerMTU(connId) : 23; }
 static void sendStatus(bool notify) {
   uint8_t b[STATUS_LEN];
-  packStatus(b, lastLo, false, streaming && !outputPaused, FW_MAJOR, FW_MINOR, 0xFF, millis() / 1000);
+  packStatus(b, lastLo, ppgOk && ppgLastIr > PPG_FINGER_IR, streaming && !outputPaused, FW_MAJOR, FW_MINOR, 0xFF, millis() / 1000);
   chStatus->setValue(b, STATUS_LEN);
   if (notify && connected) chStatus->notify();
 }
@@ -200,11 +263,13 @@ static void sendStatus(bool notify) {
 // ---- OLED ----
 static bool nextPageLocked() { xSemaphoreTake(wireMx, portMAX_DELAY); bool r = u8g2.nextPage(); xSemaphoreGive(wireMx); return r; }
 int16_t waveMin[128], waveMax[128];
+uint32_t ppgCol[128][2];
 static void snapshotWave() {                 // ~4 detik terakhir -> 128 kolom (min/maks tiap kolom)
   uint32_t head = acqHead, n = 1024; int16_t lo = 32767, hi = -32768;
   for (int c = 0; c < 128; c++) {
-    int16_t mn = 32767, mx = -32768;
-    for (int k = 0; k < 8; k++) { int16_t v = ringRaw[(head - n + c * 8 + k) & RING_MASK]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    int32_t sum = 0;
+    for (int k = 0; k < 8; k++) sum += ringRaw[(head - n + c * 8 + k) & RING_MASK];   // rata-rata 8 sampel (32 ms): meredam derau cepat, QRS tetap terlihat
+    int16_t mn = sum / 8, mx = mn;
     waveMin[c] = mn; waveMax[c] = mx; if (mn < lo) lo = mn; if (mx > hi) hi = mx;
   }
   int16_t span = hi - lo; if (span < 80) { span = 80; lo = (lo + hi) / 2 - 40; }
@@ -212,30 +277,86 @@ static void snapshotWave() {                 // ~4 detik terakhir -> 128 kolom (
     waveMin[c] = 63 - (int32_t)(waveMin[c] - lo) * 46 / span; waveMax[c] = 63 - (int32_t)(waveMax[c] - lo) * 46 / span;
   }
 }
+static void snapshotPpg() {                  // ~5 detik terakhir IR -> 128 kolom
+  uint32_t head = ppgHead; if (head < 512) { for (int c = 0; c < 128; c++) waveMin[c] = waveMax[c] = 40; return; }
+  uint32_t lo = 0xFFFFFFFF, hi = 0;
+  for (int c = 0; c < 128; c++) {
+    uint32_t mn = 0xFFFFFFFF, mx = 0;
+    for (int k = 0; k < 4; k++) { uint32_t v = ppgIr[(head - 512 + c * 4 + k) & PPG_RING_MASK]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    ppgCol[c][0] = mn; ppgCol[c][1] = mx; if (mn < lo) lo = mn; if (mx > hi) hi = mx;
+  }
+  uint32_t span = hi - lo; if (span < 200) span = 200;
+  for (int c = 0; c < 128; c++) {
+    waveMin[c] = 63 - (int32_t)((uint64_t)(ppgCol[c][0] - lo) * 36 / span); waveMax[c] = 63 - (int32_t)((uint64_t)(ppgCol[c][1] - lo) * 36 / span);
+  }
+}
+int16_t eMin[128], eMax[128], pMin[128], pMax[128];
+static void snapshotBoth() {                 // ECG (baris 14..37) dan PPG IR (baris 41..63), ~4 detik
+  uint32_t head = acqHead; int16_t lo = 32767, hi = -32768; static int16_t cm[128], cx[128];
+  for (int c = 0; c < 128; c++) {
+    int32_t sum = 0;
+    for (int k = 0; k < 8; k++) sum += ringRaw[(head - 1024 + c * 8 + k) & RING_MASK];
+    int16_t mn = sum / 8, mx = mn;
+    cm[c] = mn; cx[c] = mx; if (mn < lo) lo = mn; if (mx > hi) hi = mx;
+  }
+  int16_t span = hi - lo; if (span < 80) { span = 80; lo = (lo + hi) / 2 - 40; }
+  for (int c = 0; c < 128; c++) { eMin[c] = 37 - (int32_t)(cm[c] - lo) * 23 / span; eMax[c] = 37 - (int32_t)(cx[c] - lo) * 23 / span; }
+  uint32_t ph = ppgHead, plo = 0xFFFFFFFF, phi = 0;
+  if (ph < 400) { for (int c = 0; c < 128; c++) pMin[c] = pMax[c] = 52; return; }
+  for (int c = 0; c < 128; c++) {
+    uint32_t mn = 0xFFFFFFFF, mx = 0;
+    for (int k = 0; k < 3; k++) { uint32_t v = ppgIr[(ph - 384 + c * 3 + k) & PPG_RING_MASK]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    ppgCol[c][0] = mn; ppgCol[c][1] = mx; if (mn < plo) plo = mn; if (mx > phi) phi = mx;
+  }
+  uint32_t ps = phi - plo; if (ps < 200) ps = 200;
+  for (int c = 0; c < 128; c++) { pMin[c] = 63 - (int32_t)((uint64_t)(ppgCol[c][0] - plo) * 22 / ps); pMax[c] = 63 - (int32_t)((uint64_t)(ppgCol[c][1] - plo) * 22 / ps); }
+}
 static void drawScreen() {
   char b[32]; uint32_t s = acqHead / 250; float volts = lastRaw * V_PER_COUNT;
   u8g2.setFont(u8g2_font_6x10_tf);
   if (millis() < markFlashUntil) { snprintf(b, sizeof b, "TANDA #%lu", (unsigned long)markCount); u8g2.drawStr(0, 10, b); return; }
   if (screenNo == 0) {
-    snprintf(b, sizeof b, "ECG LOGGER %s%s", connected ? "BLE" : "--", outputPaused ? " JEDA" : ""); u8g2.drawStr(0, 10, b);
+    snprintf(b, sizeof b, "BLE %s%s", connected ? "tersambung" : "menunggu", outputPaused ? " JEDA" : ""); u8g2.drawStr(0, 10, b);
     snprintf(b, sizeof b, "%02lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60)); u8g2.drawStr(0, 24, b);
     snprintf(b, sizeof b, "Target %dm: %lu%%", TARGET_MINUTES, (unsigned long)min<uint32_t>(100, s * 100 / (TARGET_MINUTES * 60UL))); u8g2.drawStr(0, 36, b);
     snprintf(b, sizeof b, "Vout %.3fV LO:%s", volts, lastLo ? "LEPAS" : "OK"); u8g2.drawStr(0, 48, b);
-    snprintf(b, sizeof b, "err%lu rec%lu ovr%lu", (unsigned long)errCount, (unsigned long)recoverCount, (unsigned long)overruns); u8g2.drawStr(0, 60, b);
+    snprintf(b, sizeof b, "err%lu ovr%lu PPG%s", (unsigned long)errCount, (unsigned long)overruns, !ppgOk ? "-" : (ppgLastIr > PPG_FINGER_IR ? "+" : "o")); u8g2.drawStr(0, 60, b);
   } else if (screenNo == 1) {
-    snprintf(b, sizeof b, "%.3fV LO:%s %s", volts, lastLo ? "LEPAS" : "OK", connected ? "BLE" : "--"); u8g2.drawStr(0, 10, b);
+    snprintf(b, sizeof b, "ECG %.3fV LO:%s", volts, lastLo ? "LEPAS" : "OK"); u8g2.drawStr(0, 10, b);
+    for (int c = 1; c < 128; c++) u8g2.drawLine(c - 1, waveMin[c - 1], c, waveMin[c]);
+  } else if (screenNo == 2) {
+    bool fg = ppgOk && ppgLastIr > PPG_FINGER_IR;
+    snprintf(b, sizeof b, "PPG %s IR%lu", !ppgOk ? "OFF" : fg ? "jari" : "----", (unsigned long)ppgLastIr); u8g2.drawStr(0, 10, b);
+    snprintf(b, sizeof b, "R%lu", (unsigned long)ppgLastRed); u8g2.drawStr(0, 22, b);
     for (int c = 0; c < 128; c++) u8g2.drawVLine(c, waveMax[c] < waveMin[c] ? waveMax[c] : waveMin[c], abs(waveMax[c] - waveMin[c]) + 1);
+  } else if (screenNo == 3) {
+    bool fg = ppgOk && ppgLastIr > PPG_FINGER_IR;
+    snprintf(b, sizeof b, "ECG %s PPG %s", lastLo ? "lepas" : "ok", !ppgOk ? "off" : fg ? "jari" : "---"); u8g2.drawStr(0, 10, b);
+    for (int c = 0; c < 128; c++) {
+      if (c) u8g2.drawLine(c - 1, eMin[c - 1], c, eMin[c]);
+      u8g2.drawVLine(c, pMax[c] < pMin[c] ? pMax[c] : pMin[c], abs(pMax[c] - pMin[c]) + 1);
+    }
+    u8g2.drawHLine(0, 39, 128);
+  } else if (screenNo == 4) {
+    u8g2.drawStr(0, 10, connected ? "BLE: TERHUBUNG" : "BLE: menunggu");
+    snprintf(b, sizeof b, "MTU %u  kirim E%lu P%lu", peerMtu(), (unsigned long)pktSent, (unsigned long)ppgPktSent); u8g2.drawStr(0, 22, b);
+    snprintf(b, sizeof b, "Tombol: %d %d %d", digitalRead(BTN_NEXT), digitalRead(BTN_PREV), digitalRead(BTN_SELECT)); u8g2.drawStr(0, 34, b);
+    snprintf(b, sizeof b, "Tanda: %lu %s", (unsigned long)markCount, outputPaused ? "JEDA" : ""); u8g2.drawStr(0, 46, b);
+    u8g2.drawStr(0, 60, DEVICE_NAME);
   } else {
     u8g2.drawStr(0, 10, "I2C scan:");
     for (uint8_t i = 0; i < foundN && i < 5; i++) { snprintf(b, sizeof b, "0x%02X %s", foundAddr[i], nameOf(foundAddr[i])); u8g2.drawStr(0, 22 + i * 10, b); }
     if (!foundN) u8g2.drawStr(0, 22, "kosong: cek kabel");
   }
 }
+static void drawBleDot() {                    // lingkaran penuh = BLE tersambung, kosong = belum
+  if (connected) u8g2.drawDisc(123, 5, 3); else u8g2.drawCircle(123, 5, 3);
+}
 static void oledShow() {                      // dipanggil setiap ~250 ms (layar 1) atau ~1 dtk
   if (!oledAddr) return;
-  if (screenNo == 1) snapshotWave();
+  if (screenNo == 1) snapshotWave(); else if (screenNo == 2) snapshotPpg(); else if (screenNo == 3) snapshotBoth();
   u8g2.firstPage();
-  do { drawScreen(); } while (nextPageLocked());
+  do { drawScreen(); if (screenNo >= 1 && screenNo <= 3) drawBleDot(); } while (nextPageLocked());
 }
 static void oledMessage(const char *l1, const char *l2 = "", const char *l3 = "") {
   if (!oledAddr) return;
@@ -244,7 +365,7 @@ static void oledMessage(const char *l1, const char *l2 = "", const char *l3 = ""
 }
 
 static void printHelp() {
-  Serial.println(F("Perintah: h bantuan | s pindai I2C | C/c CSV nyala/mati | m tanda | p jeda | r lanjut"));
+  Serial.println(F("Perintah: h bantuan | 0-5 pilih layar OLED | s pindai I2C | C/c CSV nyala/mati | m tanda | p jeda | r lanjut"));
 }
 static void doMark() {
   markCount++; markFlashUntil = millis() + 1200;
@@ -258,22 +379,41 @@ static void handleSerial() {
     char c = Serial.read();
     if (c == 'h') printHelp();
     else if (c == 's') { Serial.println(F("[I2C] pindai ulang (beberapa sampel hilang sesaat)")); doScan(); }
-    else if (c == 'C') { csvOn = true; Serial.println(F("#CSV,seq,raw  (seq = nomor sampel sejak boot, 250 Hz; raw = hitungan ADC (ADS1115: 0,125 mV; ADC bawaan: 12-bit 0..4095 = 0..3,3 V); kolom ke-3 L = elektroda lepas)")); }
+    else if (c == 'C') { csvOn = true; Serial.println(F("#CSV,seq,raw  | PPG: P,seq,ir,red @100 Hz  (seq = nomor sampel sejak boot, 250 Hz; raw = hitungan ADC (ADS1115: 0,125 mV; ADC bawaan: 12-bit 0..4095 = 0..3,3 V); kolom ke-3 L = elektroda lepas)")); }
     else if (c == 'c') { csvOn = false; Serial.println(F("#CSV off")); }
+    else if (c >= '0' && c < '0' + SCREEN_N) { screenNo = c - '0'; autoRot = false; Serial.printf("[LAYAR] %u\n", screenNo); oledShow(); }
     else if (c == 'm') doMark();
+    else if (c == 'b') {                       // diagnosa tombol: baca tiap pin dengan pull-down lalu pull-up
+      const uint8_t pins[3] = {BTN_NEXT, BTN_PREV, BTN_SELECT}; const char *nm[3] = {"NEXT", "PREV", "SELECT"};
+      for (int i = 0; i < 3; i++) {
+        pinMode(pins[i], INPUT_PULLDOWN); delay(20); int d = digitalRead(pins[i]);
+        pinMode(pins[i], INPUT_PULLUP); delay(20); int u = digitalRead(pins[i]);
+        Serial.printf("#BTN %s GPIO%u pulldown=%d pullup=%d -> %s\n", nm[i], pins[i], d, u,
+                      d == u ? (d ? "DITARIK HIGH oleh modul (aktif)" : "DITARIK LOW oleh modul/GND (aktif)") : "MENGAMBANG: tidak ada modul/kabel yang menggerakkan pin");
+        pinMode(pins[i], BTN_ACTIVE_HIGH ? INPUT_PULLDOWN : INPUT_PULLUP);
+      }
+    }
+#if ECG_SOURCE == 1
+    else if (c == 'd') {                       // diagnosa ADC: 60 bacaan beruntun tiap 500 us (jalankan tanpa CSV)
+      static uint16_t d[60]; for (int i = 0; i < 60; i++) { d[i] = analogRead(PIN_ECG_ADC); delayMicroseconds(500); }
+      Serial.print(F("#DIAG ")); for (int i = 0; i < 60; i++) Serial.printf("%u ", d[i]); Serial.println();
+    }
+#endif
     else if (c == 'p') { outputPaused = true; Serial.println(F("[SERIAL] jeda kirim")); }
     else if (c == 'r') { outputPaused = false; Serial.println(F("[SERIAL] lanjut kirim")); }
   }
 }
 static void handleButtons() {
-  static bool pn = false, pp = false, ps = false; static uint32_t tn = 0, tp = 0, tsDown = 0; static bool sDone = false;
+  static bool pn = false, pp = false, ps = false; static uint32_t tn = 0, tp = 0, ts = 0, tsDown = 0; static bool sDone = false;
   uint32_t now = millis();
   const bool act = BTN_ACTIVE_HIGH;
   bool n = digitalRead(BTN_NEXT) == act, p = digitalRead(BTN_PREV) == act, sel = digitalRead(BTN_SELECT) == act;
-  if (n && !pn && now - tn > 60) { tn = now; screenNo = (screenNo + 1) % 3; oledShow(); }
-  if (p && !pp && now - tp > 60) { tp = now; doMark(); }
+  if ((n && !pn) || (p && !pp) || (sel && !ps)) autoRot = false;
+  if (n && !pn && now - tn > 60) { tn = now; screenNo = (screenNo + 1) % SCREEN_N; Serial.printf("[TOMBOL] NEXT -> layar %u\n", screenNo); oledShow(); }
+  if (p && !pp && now - tp > 60) { tp = now; screenNo = (screenNo + SCREEN_N - 1) % SCREEN_N; Serial.printf("[TOMBOL] PREV -> layar %u\n", screenNo); oledShow(); }
   if (sel && !ps) { tsDown = now; sDone = false; }
-  if (sel && !sDone && now - tsDown >= 1500) { sDone = true; outputPaused = !outputPaused; Serial.printf("[TOMBOL] kirim data: %s\n", outputPaused ? "JEDA" : "LANJUT"); }
+  if (sel && !sDone && now - tsDown >= 1500) { sDone = true; outputPaused = !outputPaused; Serial.printf("[TOMBOL] SELECT tahan: kirim data %s\n", outputPaused ? "JEDA" : "LANJUT"); }
+  if (!sel && ps && !sDone && now - ts > 60 && now - tsDown < 1500) { ts = now; Serial.println(F("[TOMBOL] SELECT: tanda")); doMark(); }   // lepas sebelum 1,5 dtk = tanda
   pn = n; pp = p; ps = sel;
 }
 
@@ -281,7 +421,7 @@ void setup() {
   Serial.setTxBufferSize(4096);
   Serial.begin(115200);
   delay(400);
-  Serial.println(); Serial.println(F("=== ESP32 ECG Logger (AD8232 + ADS1115) ==="));
+  Serial.println(); Serial.println(F("=== ESP32 ECG+PPG Logger (AD8232 + MAX30102) ==="));
   printHelp();
   const int bm = BTN_ACTIVE_HIGH ? INPUT_PULLDOWN : INPUT_PULLUP;
   pinMode(BTN_NEXT, bm); pinMode(BTN_PREV, bm); pinMode(BTN_SELECT, bm);
@@ -296,7 +436,7 @@ void setup() {
     Wire.begin(PIN_SDA, PIN_SCL); Wire.setClock(I2C_SCAN_HZ); Wire.setTimeOut(10);   // U8g2 memanggil Wire.begin() bawaan
     u8g2.setBusClock(I2C_SCAN_HZ);
   }
-  screenNo = 2; oledShow();
+  screenNo = 5; oledShow();                  // layar hasil pindai I2C
 #if I2C_SCAN_ONLY
   for (;;) { delay(3000); doScan(); oledShow(); }
 #endif
@@ -320,6 +460,11 @@ void setup() {
   if (!wr || !rd) Serial.println(F("[PERINGATAN] komunikasi ADS1115 bermasalah; coba I2C_RUN_HZ 100000"));
 #endif
 
+#if PPG_ENABLE
+  { bool hasMax = false; for (uint8_t i = 0; i < foundN; i++) if (foundAddr[i] == MAX_ADDR) hasMax = true;
+    if (hasMax) { xSemaphoreTake(wireMx, portMAX_DELAY); ppgOk = maxInit(); xSemaphoreGive(wireMx); }
+    else Serial.println(F("[PPG] MAX30102 (0x57) tidak ditemukan di I2C; PPG dimatikan")); }
+#endif
   BLEDevice::init(DEVICE_NAME); BLEDevice::setMTU(185);
   server = BLEDevice::createServer(); server->setCallbacks(new ServerCb());
   BLEService *svc = server->createService(SVC_UUID);
@@ -334,15 +479,18 @@ void setup() {
   BLEDevice::startAdvertising();
   Serial.printf("[BLE] mengiklankan \"%s\"\n", DEVICE_NAME);
 
-  screenNo = 0; sendSeq = pktBase = acqHead;
+  screenNo = 3; sendSeq = pktBase = acqHead;   // layar awal: grafik ECG + PPG
   xTaskCreatePinnedToCore(acqTask, "acq", 4096, nullptr, 5, nullptr, 1);
+#if PPG_ENABLE
+  if (ppgOk) { ppgSendSeq = ppgPktBase = ppgHead; xTaskCreatePinnedToCore(ppgTask, "ppg", 4096, nullptr, 3, nullptr, 1); }
+#endif
   Serial.println(F("[MULAI] akuisisi ECG 250 Hz. Ringkasan tercetak tiap detik."));
 }
 
 void loop() {
   handleSerial(); handleButtons();
   uint32_t head = acqHead;
-  if (resetRequested) { resetRequested = false; pktBase = sendSeq = head; pktSent = 0; }
+  if (resetRequested) { resetRequested = false; pktBase = sendSeq = head; pktSent = 0; ppgPktBase = ppgSendSeq = ppgHead; ppgPktSent = 0; }
   if (head - sendSeq > RING_N - 4 * ECG_PER_PKT) { overruns++; sendSeq = head - 2 * ECG_PER_PKT; }   // loop tertinggal jauh
   while (head - sendSeq >= ECG_PER_PKT) {
     uint16_t adc[ECG_PER_PKT]; char csv[ECG_PER_PKT * 16]; size_t cl = 0;
@@ -365,16 +513,42 @@ void loop() {
     }
     sendSeq += ECG_PER_PKT;
   }
+#if PPG_ENABLE
+  if (ppgOk) {
+    uint32_t ph = ppgHead;
+    if (ph - ppgSendSeq > PPG_RING_N - 2 * PPG_PER_PKT) ppgSendSeq = ph - PPG_PER_PKT;           // tertinggal jauh
+    while (ph - ppgSendSeq >= PPG_PER_PKT) {
+      if (csvOn && !outputPaused) {            // PPG ke Serial: "P,seq,ir,red" (seq = nomor sampel 100 Hz sejak boot)
+        char pc[PPG_PER_PKT * 32]; size_t pl = 0;
+        for (int i = 0; i < PPG_PER_PKT; i++) { uint32_t k = (ppgSendSeq + i) & PPG_RING_MASK; pl += snprintf(pc + pl, sizeof pc - pl, "P,%lu,%lu,%lu\n", (unsigned long)(ppgSendSeq + i), (unsigned long)ppgIr[k], (unsigned long)ppgRed[k]); }
+        Serial.write((const uint8_t *)pc, pl);
+      }
+      if (!outputPaused && connected && streaming && peerMtu() - 3 >= PPG_PKT_LEN) {
+        uint32_t ir[PPG_PER_PKT], red[PPG_PER_PKT];
+        for (int i = 0; i < PPG_PER_PKT; i++) { uint32_t k = (ppgSendSeq + i) & PPG_RING_MASK; ir[i] = ppgIr[k]; red[i] = ppgRed[k]; }
+        uint32_t rel = ppgSendSeq - ppgPktBase; uint8_t pp[PPG_PKT_LEN];
+        packPpg(pp, rel, rel * 10000UL, ir, red);
+        chPpg->setValue(pp, PPG_PKT_LEN); chPpg->notify(); ppgPktSent++;
+      }
+      ppgSendSeq += PPG_PER_PKT;
+    }
+  }
+#endif
 
   static uint32_t tSum = 0, tStatus = 0, tOled = 0; uint32_t now = millis();
   if (now - tSum >= 1000) {
     tSum = now; uint32_t s = acqHead / 250;
-    if (!csvOn) Serial.printf("[%02lu:%02lu:%02lu] raw=%d (%.3f V) LO=%s BLE=%s kirim=%lu err=%lu rec=%lu miss=%lu ovr=%lu%s\n",
+    static uint32_t lastPh = 0; uint32_t ph = ppgHead; ppgRate = ph - lastPh; lastPh = ph;
+    if (!csvOn) Serial.printf("[%02lu:%02lu:%02lu] raw=%d (%.3f V) LO=%s BLE=%s kirim=%lu err=%lu rec=%lu miss=%lu ovr=%lu ppg=%luHz IR=%lu perr=%lu btn=%d%d%d%s\n",
         (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60), (int)lastRaw, lastRaw * V_PER_COUNT, lastLo ? "LEPAS" : "ok",
         connected ? "ya" : "tidak", (unsigned long)pktSent, (unsigned long)errCount, (unsigned long)recoverCount, (unsigned long)missCount,
-        (unsigned long)overruns, outputPaused ? " JEDA" : "");
+        (unsigned long)overruns, (unsigned long)ppgRate, (unsigned long)ppgLastIr, (unsigned long)ppgErr, digitalRead(BTN_NEXT), digitalRead(BTN_PREV), digitalRead(BTN_SELECT), outputPaused ? " JEDA" : "");
   }
   if (connected && now - tStatus >= 1000) { tStatus = now; sendStatus(true); }
-  if (now - tOled >= (screenNo == 1 ? 250 : 1000)) { tOled = now; oledShow(); }
+  static uint32_t tRot = 0;
+  if (autoRot && now - tRot >= 6000) {            // urutan: gabungan, ECG, PPG, BLE
+    tRot = now; static const uint8_t order[] = {3, 1, 2, 4}; static uint8_t oi = 0; oi = (oi + 1) % 4; screenNo = order[oi]; oledShow();
+  }
+  if (now - tOled >= ((screenNo >= 1 && screenNo <= 4) ? 250 : 1000)) { tOled = now; oledShow(); }
   delay(2);
 }
