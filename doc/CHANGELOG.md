@@ -2,6 +2,66 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-29 — Alasan Random Forest dan cara membaca grafik
+
+- Berkas baru `doc/MODEL_DAN_GRAFIK.md` (alasan memilih Random Forest dan panduan membaca matriks kebingungan, bentuk sinyal, PPG 10 menit, dan hasil di aplikasi). Gambar acuan ditambahkan di `doc/gambar/` (`confusion.png`, `bandingan_sinyal.png`, `ppg_10menit.png`, `rekaman_2jam_cuplikan.png`).
+
+## 2026-12-29 — Proposal direvisi dengan hasil dari perangkat dan ML
+
+- `doc/Proposal EKG - Revisi.docx` dan `.pdf` (63 halaman, sebelumnya 51): abstrak (ID dan EN), sampul, rumusan masalah dan batasan (machine learning hanya untuk membaca bentuk detak/denyut pada rekaman tersimpan), Subbab 3.3.4 (catu daya LiPo 2S + BMS + step-down), Bab IV baru 4.6 (perangkat dan penempatan elektrode), 4.7 (hasil akuisisi ECG dan PPG dari alat), 4.8 (analisis bentuk sinyal dengan ML), keterbatasan jadi 4.9, kesimpulan dan saran, tabel status fitur, serta daftar isi, gambar, dan tabel (nomor halaman dihitung ulang dari PDF).
+- Isi lama yang tidak diubah: landasan teori, perhitungan perancangan (termasuk umur baterai 1S), Bab V, daftar pustaka, dan lampiran. Perhitungan daya masih mengacu ke rancangan awal, belum ke LiPo 2S.
+- Sampul masih berisi placeholder (nama, NIM, dosen, institusi).
+
+## 2026-12-29 — Penempatan elektrode dan foto perangkat
+
+- `doc/gambar/ecg_elektrode.png`, `doc/ELEKTRODE.md`: diambil dari branch `fitur/gambar-elektrode` (PR #5).
+- Foto kotak perangkat tidak disimpan di repo; slide memakai render 3D.
+- Isi perangkat: ESP32, baterai LiPo 2S, modul BMS + pengisi daya 2S, step-down 5 V dan 3,3 V. Model 3D perkiraan (sekitar 70 x 100 x 38 mm) di `doc/3d/`; slide "Perangkat", "Tampak dalam", dan judul baru di `doc/hasil_ecg.pptx`.
+
+## 2026-12-29 — PPG, menu OLED, tombol, dan analisis bentuk sinyal (ML)
+
+**Firmware (`esp32_ecg_logger.ino`, FW 0.3)**
+- PPG MAX30102 100 sps (perbaikan bit laju sampel 400 sps), paket BLE PPG, baris Serial `P,seq,ir,red`; `tools/log_serial.py` menyimpan PPG ke `<nama>_ppg.csv`.
+- OLED: layar status BLE, ECG, PPG, gabungan (bawaan), info tombol, pemindai I2C; titik status BLE; rotasi otomatis sampai tombol ditekan; perintah Serial `0`-`5`, `d` (diagnostik ADC), `b` (diagnostik tombol).
+- Tombol tekan biasa ke GND (`BTN_ACTIVE_HIGH 0`): NEXT/PREV ganti layar, SELECT pendek = penanda, tahan 1,5 dtk = jeda/lanjut kirim.
+- Temuan: keluaran AD8232 di GPIO 34 berosilasi ~120 Hz (rekaman ECG tidak valid); PPG valid.
+
+**Analisis dan ML (`tools/analisis/`, tidak ikut aplikasi)**
+- `ml_common.py` (pipeline bersama), `train_ecg.py` (MIT-BIH, DS1 latih, DS2 uji), `train_ppg.py` (BIDMC + data sensor MAX30102, polaritas otomatis), `forest_py.py`, `ECG_PPG_ML.ipynb`.
+- Model Random Forest diekspor ke JSON (~1,1 MB tiap model).
+
+**Aplikasi**
+- Paket `ml/` (Kotlin murni): `MlDsp`, `Forest`, `MiniJson`, `Analyzers`, `ModelStore`; aset `ecg_forest.json`, `ppg_forest.json`, `analisis_info.json`.
+- `DetailActivity`/`activity_detail.xml`/`TemplateView`: kartu "Analisis bentuk sinyal (ML)" pada sesi tersimpan (bukan realtime), perbandingan bentuk dengan MIT-BIH/BIDMC.
+- `MlParityTest` + fixture di `app/src/test/resources`: paritas dengan Python, rekaman PPG alat dianalisis (BPM 99), ECG alat ditolak, artefak ditolak.
+
+**Hasil**
+- ECG MIT-BIH (antar-pasien): akurasi 92,4%; N dan V baik, S dan F lemah. PPG BIDMC: akurasi denyut 90,2%, selisih BPM vs ECG 1,8 bpm. PPG alat 10 menit: 52/62 jendela valid, BPM 99 (adaptasi sensor memakai 60% awal rekaman yang sama; satu sesi, satu orang).
+- Diuji di emulator dengan rekaman lama yang dikonversi ke format CSV aplikasi.
+
+**Belum**
+- ECG alat masih tidak valid (perangkat keras), fusi ECG+PPG belum bisa pada data alat; uji BLE ulang setelah perubahan firmware; notebook belum dieksekusi.
+
+## 2026-12-28 — Logger ECG: sumber ADC bawaan
+
+- `esp32_ecg_logger.ino`: `ECG_SOURCE 1` membaca OUTPUT AD8232 di GPIO 34 (ADC bawaan) karena ADS1115 rusak; `ECG_SOURCE 0` tetap mendukung ADS1115. `firmware/logger/platformio.ini`: `upload_speed 115200`.
+
+## 2026-12-28 — Pin logger ECG disesuaikan
+
+- `esp32_ecg_logger.ino`: SDN = GPIO 17 (HIGH), LO+ = 5, LO- = 18, sentuh = 14/27/26 (modul TTP223, aktif HIGH; `BTN_ACTIVE_HIGH`). `doc/ECG_LOGGER.md` disesuaikan.
+
+## 2026-12-28 — Logger ECG (AD8232 + ADS1115)
+
+**Ditambahkan**
+- `firmware/esp32_ecg_logger/esp32_ecg_logger.ino` (+ `firmware/logger/platformio.ini`): pemindai I2C, akuisisi ECG 250 Hz lewat ADS1115, kirim via BLE (format paket yang sama) dan Serial CSV, OLED SH1106 (3 layar), 3 tombol, pemulihan I2C otomatis.
+- `tools/log_serial.py`: pencatat Serial ke CSV di komputer (sambung ulang otomatis).
+- `doc/ECG_LOGGER.md`: asumsi rangkaian, langkah, dan catatan rekaman 2 jam.
+- CI: build firmware logger.
+
+**Catatan**
+- Belum diuji pada perangkat keras; hanya kompilasi dan uji skrip dengan port semu.
+- Aplikasi belum menahan layar menyala / foreground service untuk rekaman panjang.
+
 ## 2026-12-16 — CI (GitHub Actions)
 
 **Ditambahkan**

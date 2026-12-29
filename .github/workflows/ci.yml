@@ -43,6 +43,7 @@ jobs:
         run: g++ -std=c++11 -I esp32_dummy_ble test/test_packet.cpp -o "$RUNNER_TEMP/test_packet" && "$RUNNER_TEMP/test_packet"
       - run: pip install platformio
       - run: pio run -d firmware
+      - run: pio run -d firmware/logger
 
   ios:
     name: iOS (build simulator)
