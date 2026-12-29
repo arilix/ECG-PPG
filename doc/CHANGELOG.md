@@ -2,6 +2,10 @@
 
 Format: tanggal · ringkasan · file terkait. Terbaru di atas.
 
+## 2026-12-29 — Alasan Random Forest dan cara membaca grafik
+
+- Berkas baru `doc/MODEL_DAN_GRAFIK.md` (alasan memilih Random Forest dan panduan membaca matriks kebingungan, bentuk sinyal, PPG 10 menit, dan hasil di aplikasi). Gambar acuan ditambahkan di `doc/gambar/` (`confusion.png`, `bandingan_sinyal.png`, `ppg_10menit.png`, `rekaman_2jam_cuplikan.png`).
+
 ## 2026-12-29 — Proposal direvisi dengan hasil dari perangkat dan ML
 
 - `doc/Proposal EKG - Revisi.docx` dan `.pdf` (63 halaman, sebelumnya 51): abstrak (ID dan EN), sampul, rumusan masalah dan batasan (machine learning hanya untuk membaca bentuk detak/denyut pada rekaman tersimpan), Subbab 3.3.4 (catu daya LiPo 2S + BMS + step-down), Bab IV baru 4.6 (perangkat dan penempatan elektrode), 4.7 (hasil akuisisi ECG dan PPG dari alat), 4.8 (analisis bentuk sinyal dengan ML), keterbatasan jadi 4.9, kesimpulan dan saran, tabel status fitur, serta daftar isi, gambar, dan tabel (nomor halaman dihitung ulang dari PDF).
